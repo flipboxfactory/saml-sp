@@ -34,13 +34,17 @@ class Login extends PluginService
     }
 
     /**
-     * Logs the identity's user in and records the login.
+     * Records the login on the identity, then logs its user in. Nobody is logged in if the user may not log in or
+     * the identity can't be saved.
      */
     public function byIdentity(ProviderIdentityRecord $identityRecord): void
     {
-        Saml::getInstance()->getUser()->login($identityRecord);
+        $users = Saml::getInstance()->getUser();
+        $users->ensureCanLogin($identityRecord);
 
         $identityRecord->lastLoginDate = now();
         Saml::getInstance()->getProviderIdentity()->save($identityRecord);
+
+        $users->login($identityRecord);
     }
 }

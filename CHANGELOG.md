@@ -1,5 +1,13 @@
 # Release Notes for SAML SP
 
+## Unreleased
+
+### Changed
+- A Craft lockout from failed password, two-step or passkey attempts no longer blocks SAML logins. With `requireSsoLogin` on, anyone could lock a user with a password (such as an admin) out of SSO by trying passwords.
+- IdP attribute mappings to properties that control access (`admin`, `active`, `pending`, `locked`, `suspended`, `archived`, `enabled`, password fields) are ignored and logged.
+- A Response with a missing or invalid signature is rejected with a 400 instead of a server error.
+- The identity's login is recorded before the user is logged in, so a failed save logs nobody in.
+
 ## 5.2.9 - 2026-11-19
 
 ### Fixed

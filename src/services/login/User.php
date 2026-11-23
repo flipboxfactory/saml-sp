@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace flipbox\saml\sp\services\login;
 
 use CraftCms\Cms\Auth\AuthMethods;
+use CraftCms\Cms\Auth\Enums\AuthError;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\User\Elements\User as UserElement;
 use flipbox\saml\core\exceptions\InvalidMessage;
@@ -60,7 +61,16 @@ class User extends PluginService
     }
 
     /**
-     * Logs the identity's user in, if their account allows it (active, not locked or suspended).
+     * User properties an attribute mapping may never set: they control access and privileges, not profile data.
+     */
+    public const PROTECTED_PROPERTIES = [
+        'id', 'uid', 'admin', 'active', 'pending', 'locked', 'suspended', 'archived', 'enabled', 'trashed',
+        'password', 'newpassword', 'currentpassword', 'passwordresetrequired', 'lastpasswordchangedate',
+        'lockoutdate', 'invalidlogincount', 'invalidloginwindowstart', 'verificationcode', 'verificationcodeissueddate',
+    ];
+
+    /**
+     * Logs the identity's user in, if their account allows it (see {@see ensureCanLogin()}).
      *
      * Craft's own two-step verification is skipped: Craft trusts the IdP's authentication, as it does for OAuth.
      *
@@ -68,18 +78,50 @@ class User extends PluginService
      */
     public function login(ProviderIdentityRecord $identity): bool
     {
-        $user = $identity->getUser() ?? throw new RuntimeException('User login failed.');
-
-        if ($authError = app(AuthMethods::class)->getAuthError($user, false)) {
-            Saml::warning(sprintf('Login denied for user %s: %s', $user->id, $authError->value));
-
-            throw new RuntimeException('User login failed.');
-        }
+        $user = $this->ensureCanLogin($identity);
 
         craftAuth()->loginUsingId($user->id);
         $identity->lastLoginDate = now();
 
         return true;
+    }
+
+    /**
+     * The identity's user, if their account allows a login: active, not suspended, pending or archived.
+     *
+     * A lockout from failed sign-in attempts doesn't block SAML logins. It protects the user's Craft credentials
+     * (password, 2FA, passkeys), which SAML doesn't use, and with `requireSsoLogin` on, anyone could lock a user
+     * out of SSO by trying passwords.
+     *
+     * @throws RuntimeException if the user can't log in
+     */
+    public function ensureCanLogin(ProviderIdentityRecord $identity): UserElement
+    {
+        $user = $identity->getUser() ?? throw new RuntimeException('User login failed.');
+
+        if ($authError = $this->getAuthError($user)) {
+            Saml::warning(sprintf('Login denied for user %s: %s', $user->id, $authError->value));
+
+            throw new RuntimeException('User login failed.');
+        }
+
+        return $user;
+    }
+
+    private function getAuthError(UserElement $user): ?AuthError
+    {
+        $authMethods = app(AuthMethods::class);
+        $authError = $authMethods->getAuthError($user, false);
+
+        if ($authError !== AuthError::AccountLocked && $authError !== AuthError::AccountCooldown) {
+            return $authError;
+        }
+
+        // Check everything else Craft checks, as if the account weren't locked
+        $unlocked = clone $user;
+        $unlocked->locked = false;
+
+        return $authMethods->getAuthError($unlocked, false);
     }
 
     /**
@@ -150,6 +192,12 @@ class User extends PluginService
         $value = $this->getAttributeValue($attributeValue);
 
         if (is_string($craftProperty)) {
+            if (in_array(strtolower($craftProperty), self::PROTECTED_PROPERTIES, true)) {
+                Saml::warning(sprintf('Ignoring the mapping of attribute %s to the protected user property %s.', $attributeName, $craftProperty));
+
+                return;
+            }
+
             $this->setSimpleProperty($user, $craftProperty, $value);
         } elseif (is_callable($craftProperty)) {
             $craftProperty($user, [$attributeName => $originalValues]);

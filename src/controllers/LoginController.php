@@ -62,18 +62,23 @@ class LoginController extends AbstractController
             throw new BadRequestHttpException(sprintf('Service Provider is not found. Possibly a configuration problem. My Provider/Current EntityId: %s', $settings->getEntityId()));
         }
 
-        $result = (new ResponseValidator(
-            $identityProvider,
-            $serviceProvider,
-            $settings->requireResponseToBeSigned,
-            $settings->requireAssertionToBeSigned,
-            new InResponseTo($settings->allowIdpInitiatedLogin),
-        ))->validate($response);
+        try {
+            $errors = (new ResponseValidator(
+                $identityProvider,
+                $serviceProvider,
+                $settings->requireResponseToBeSigned,
+                $settings->requireAssertionToBeSigned,
+                new InResponseTo($settings->allowIdpInitiatedLogin),
+            ))->validate($response)->getErrors();
+        } catch (Throwable $e) {
+            // Signature and decryption failures throw; they're bad input, not server errors
+            $errors = [$e->getMessage()];
+        }
 
-        if ($result->getErrors() !== []) {
-            Saml::warning('SAML Response rejected: '.implode(' ', $result->getErrors()));
+        if ($errors !== []) {
+            Saml::warning('SAML Response rejected: '.implode(' ', $errors));
 
-            throw new BadRequestHttpException('The SAML Response is invalid: '.implode(' ', $result->getErrors()));
+            throw new BadRequestHttpException('The SAML Response is invalid: '.implode(' ', $errors));
         }
 
         $user = $plugin->getUser()->getByResponse($response, $serviceProvider, $identityProvider, $settings);
