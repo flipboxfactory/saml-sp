@@ -39,7 +39,7 @@ class SetupController extends Controller
             'description' => 'Sandbox SP key pair',
         ]);
 
-        $sp = new ProviderRecord();
+        $sp = new ProviderRecord;
         $sp->loadDefaultValues();
         $sp->providerType = SettingsInterface::SP;
         $sp->label = 'Sandbox SP';
@@ -69,28 +69,28 @@ class SetupController extends Controller
             $groupIds[$handle] = $group->id;
         }
 
-        $base = rtrim((string)getenv('SANDBOX_URL'), '/');
+        $base = rtrim((string) getenv('SANDBOX_URL'), '/');
         $info = [
             'siteUrl' => $base,
-            'cpUrl' => $base . '/admin',
+            'cpUrl' => $base.'/admin',
             'sp' => [
                 'uid' => $sp->uid,
                 'entityId' => $sp->entityId,
                 'acsUrl' => $sp->firstSpAcsService()->getLocation(),
-                'metadataUrl' => $base . '/actions/saml-sp/metadata',
+                'metadataUrl' => $base.'/actions/saml-sp/metadata',
             ],
             'idp' => [
                 'uid' => $idp->uid,
                 'entityId' => $idp->entityId,
-                'loginRequestUrl' => $base . $idp->getLoginRequestPath(),
-                'logoutRequestUrl' => $base . $idp->getLogoutRequestPath(),
+                'loginRequestUrl' => $base.$idp->getLoginRequestPath(),
+                'logoutRequestUrl' => $base.$idp->getLogoutRequestPath(),
             ],
             'groups' => $groupIds,
         ];
 
-        file_put_contents($outputPath, json_encode($info, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
-        file_put_contents(dirname($outputPath) . '/sp-metadata.xml', $sp->metadata);
-        $this->stdout(json_encode($info, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+        file_put_contents($outputPath, json_encode($info, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+        file_put_contents(dirname($outputPath).'/sp-metadata.xml', $sp->metadata);
+        $this->stdout(json_encode($info, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 
         return ExitCode::OK;
     }
@@ -101,10 +101,11 @@ class SetupController extends Controller
     public function actionSetGroups(string $email, string $handles = ''): int
     {
         $user = User::find()->email($email)->status(null)->one();
-        if (!$user) {
+        if (! $user) {
             $user = new User(['username' => $email, 'email' => $email, 'active' => true]);
-            if (!Craft::$app->getElements()->saveElement($user, false)) {
+            if (! Craft::$app->getElements()->saveElement($user, false)) {
                 $this->stderr("Could not create $email\n");
+
                 return ExitCode::UNSPECIFIED_ERROR;
             }
         }
@@ -112,8 +113,9 @@ class SetupController extends Controller
         $ids = [];
         foreach (array_filter(explode(',', $handles)) as $handle) {
             $group = Craft::$app->getUserGroups()->getGroupByHandle($handle);
-            if (!$group) {
+            if (! $group) {
                 $this->stderr("No group with handle $handle\n");
+
                 return ExitCode::UNSPECIFIED_ERROR;
             }
             $ids[] = $group->id;
@@ -129,9 +131,9 @@ class SetupController extends Controller
     public function actionGroups(string $email): int
     {
         $user = User::find()->email($email)->status(null)->one();
-        $handles = $user ? array_map(fn(UserGroup $g) => $g->handle, Craft::$app->getUserGroups()->getGroupsByUserId($user->id)) : [];
+        $handles = $user ? array_map(fn (UserGroup $g) => $g->handle, Craft::$app->getUserGroups()->getGroupsByUserId($user->id)) : [];
         sort($handles);
-        $this->stdout(($handles ? implode(',', $handles) : '-') . "\n");
+        $this->stdout(($handles ? implode(',', $handles) : '-')."\n");
 
         return ExitCode::OK;
     }

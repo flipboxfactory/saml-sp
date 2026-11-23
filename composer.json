@@ -12,21 +12,21 @@
         "sp",
         "service provider",
         "federated authentication",
-        "yii2"
+        "laravel"
     ],
     "require": {
-        "craftcms/cms": "^5.10.8",
-        "flipboxfactory/saml-core": "^5.0.13",
-        "flipboxfactory/keychain": "^5.0.3"
+        "php": "^8.5",
+        "craftcms/cms": "^6.0.0-beta.2",
+        "flipboxfactory/saml-core": "^6.0.0-beta.1",
+        "flipboxfactory/keychain": "^6.0.0-beta.1"
     },
     "require-dev": {
-        "codeception/codeception": "^5.2",
-        "codeception/module-asserts": "^3.0",
-        "codeception/module-yii2": "^1.1.9",
-        "craftcms/ecs": "dev-main",
-        "craftcms/phpstan": "dev-main",
-        "phpstan/phpstan": "^2.1",
-        "vlucas/phpdotenv": "^5.4"
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.22",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "phpstan/phpstan": "^2.1"
     },
     "autoload": {
         "psr-4": {
@@ -35,14 +35,15 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "flipbox\\saml\\sp\\tests\\": "tests/"
+            "flipbox\\saml\\sp\\tests\\": "tests/",
+            "CraftCms\\Cms\\Database\\Factories\\": "vendor/craftcms/cms/database/Factories/"
         }
     },
     "scripts": {
-        "test": "codecept run unit",
-        "test-coverage": "codecept run unit --coverage --coverage-xml --coverage-text",
-        "check-cs": "ecs check --ansi",
-        "fix-cs": "ecs check --ansi --fix",
+        "test": "pest",
+        "test-coverage": "pest --coverage --min=85",
+        "check-cs": "pint --test",
+        "fix-cs": "pint",
         "phpstan": "phpstan --memory-limit=1G",
         "check": [
             "@check-cs",
@@ -51,9 +52,12 @@
         ]
     },
     "config": {
+        "platform": {
+            "php": "8.5"
+        },
         "allow-plugins": {
-            "yiisoft/yii2-composer": true,
-            "craftcms/plugin-installer": true
+            "craftcms/plugin-installer": true,
+            "pestphp/pest-plugin": true
         }
     },
     "support": {
@@ -66,12 +70,14 @@
     "extra": {
         "name": "SAML Service Provider",
         "version": "5.2.9",
-        "schemaVersion": "2.1.0",
+        "schemaVersion": "3.0.0",
         "handle": "saml-sp",
         "class": "flipbox\\saml\\sp\\Saml",
         "developer": "Flipbox Digital",
         "developerUrl": "https://www.flipboxdigital.com",
         "changelogUrl": "https://raw.githubusercontent.com/flipboxfactory/saml-sp/master/CHANGELOG.md",
         "downloadUrl": "https://github.com/flipboxfactory/saml-sp/archive/master.zip"
-    }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
 }

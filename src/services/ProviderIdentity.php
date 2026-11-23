@@ -1,123 +1,64 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/12/18
- * Time: 10:44 PM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\services;
 
-use craft\elements\User;
+use CraftCms\Cms\User\Elements\User;
 use flipbox\saml\core\exceptions\InvalidMessage;
-use flipbox\saml\core\records\ProviderInterface;
+use flipbox\saml\core\records\AbstractProvider;
 use flipbox\saml\core\services\AbstractProviderIdentityService;
 use flipbox\saml\sp\records\ProviderIdentityRecord;
-use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\services\login\AssertionTrait;
-use flipbox\saml\sp\traits\SamlPluginEnsured;
 use SAML2\Assertion;
 use SAML2\Response as SamlResponse;
-use yii\base\UserException;
 
-/**
- * Class ProviderIdentity
- *
- * @package flipbox\saml\sp\services
- */
 class ProviderIdentity extends AbstractProviderIdentityService
 {
-    use SamlPluginEnsured, AssertionTrait;
+    use AssertionTrait;
 
     /**
-     * ACS Methods
+     * The assertion's NameID, or, when it has none, the IdP's `nameIdOverride` attribute.
      */
-
-    private function getNameId(Assertion $assertion, ProviderRecord $idpProvider)
+    private function getNameId(Assertion $assertion, AbstractProvider $idpProvider): string
     {
-        $nameId = null;
-        /**
-         * If you the admin is using the nameIdOverride AND the NameID isn't being sent,
-         * we'll check these here.
-         */
-        if (is_null($assertion->getNameId()) && $idpProvider->nameIdOverride) {
-            $attributes = $assertion->getAttributes();
-            if (isset($attributes[$idpProvider->nameIdOverride]) &&
-                isset($attributes[$idpProvider->nameIdOverride][0])
-            ) {
-                $nameId = $attributes[$idpProvider->nameIdOverride][0];
-            }
+        if ($assertion->getNameId() === null && $idpProvider->nameIdOverride) {
+            $value = $assertion->getAttributes()[$idpProvider->nameIdOverride][0] ?? null;
         } else {
-            /**
-             * Otherwise, pull the name ID value.
-             */
-            $nameId = $assertion->getNameID()->getValue();
+            $value = $assertion->getNameId()?->getValue();
         }
-        return $nameId;
+
+        if (! is_string($value) || $value === '') {
+            throw new InvalidMessage('Name ID is missing.');
+        }
+
+        return $value;
     }
 
     /**
-     * @param User $user
-     * @param SamlResponse $response
-     * @return ProviderIdentityRecord
-     * @throws InvalidMessage
-     * @throws UserException
+     * The user's identity at the IdP for this Response (unsaved), with the session index from the assertion.
      */
     public function getByUserAndResponse(
         User $user,
         SamlResponse $response,
-        ProviderRecord $serviceProvider,
-        ProviderRecord $idpProvider,
-    ) {
+        AbstractProvider $serviceProvider,
+        AbstractProvider $idpProvider,
+    ): ProviderIdentityRecord {
+        $firstAssertion = $this->getFirstAssertion($response, $serviceProvider);
+        $identity = $this->forceGet($this->getNameId($firstAssertion, $idpProvider), $idpProvider);
 
-        // Get Identity
-        $identity = $this->forceGet(
-            $this->getNameId(
-                $firstAssertion = $this->getFirstAssertion($response, $serviceProvider),
-                $idpProvider
-            ),
-            $idpProvider
-        );
-
-        // Get Session
-        $sessionIndex = $firstAssertion->getSessionIndex();
-
-        // Set Identity Properties
-        $identity->userId = $user->id;
+        $identity->userId = (int) $user->id;
         $identity->enabled = true;
-        $identity->sessionId = $sessionIndex;
+        $identity->sessionId = $firstAssertion->getSessionIndex();
+
         return $identity;
     }
 
-
-    /**
-     * @param string $nameId
-     * @param ProviderInterface $provider
-     * @return ProviderIdentityRecord
-     * @throws UserException
-     */
-    protected function forceGet($nameId, ProviderInterface $provider)
+    protected function forceGet(string $nameId, AbstractProvider $provider): ProviderIdentityRecord
     {
-        // @var \flipbox\saml\sp\records\ProviderIdentityRecord $identity
-        if (!$identity = $this->findByNameId(
-            $nameId,
-            $provider
-        )->one()
-        ) {
+        /** @var ProviderIdentityRecord|null $identity */
+        $identity = $this->findByNameId($nameId, $provider)->first();
 
-            /**
-             * Create the new identity if one wasn't found above.
-             * Since we now have the user id, and we might not have above,
-             * do this last.
-             */
-            $identity = new ProviderIdentityRecord(
-                [
-                    'providerId' => $provider->id,
-                    'nameId' => $nameId,
-                ]
-            );
-        }
-
-        return $identity;
+        return $identity ?? new ProviderIdentityRecord(['providerId' => $provider->id, 'nameId' => $nameId]);
     }
 }

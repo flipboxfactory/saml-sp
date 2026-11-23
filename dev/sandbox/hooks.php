@@ -16,20 +16,20 @@ use flipbox\saml\sp\services\Login;
 use yii\base\Event;
 
 $overridesFile = '/runtime/saml-sp.overrides.json';
-$hooks = is_file($overridesFile) ? (json_decode((string)file_get_contents($overridesFile), true)['hooks'] ?? []) : [];
+$hooks = is_file($overridesFile) ? (json_decode((string) file_get_contents($overridesFile), true)['hooks'] ?? []) : [];
 
-if (!empty($hooks['readGroupsBeforeSync'])) {
-    Event::on(Login::class, Login::EVENT_BEFORE_RESPONSE_TO_USER, function(UserLogin $event) {
+if (! empty($hooks['readGroupsBeforeSync'])) {
+    Event::on(Login::class, Login::EVENT_BEFORE_RESPONSE_TO_USER, function (UserLogin $event) {
         if ($event->user->id) {
             $event->user->getGroups();
         }
     });
 }
 
-if (!empty($hooks['assignDuringLogin'])) {
-    Event::on(Login::class, Login::EVENT_AFTER_RESPONSE_TO_USER, function(UserLogin $event) use ($hooks) {
+if (! empty($hooks['assignDuringLogin'])) {
+    Event::on(Login::class, Login::EVENT_AFTER_RESPONSE_TO_USER, function (UserLogin $event) use ($hooks) {
         $groups = Craft::$app->getUserGroups();
-        $ids = array_map(fn(UserGroup $g) => $g->id, $groups->getGroupsByUserId($event->user->id));
+        $ids = array_map(fn (UserGroup $g) => $g->id, $groups->getGroupsByUserId($event->user->id));
         foreach ($hooks['assignDuringLogin'] as $handle) {
             $ids[] = $groups->getGroupByHandle($handle)?->id;
         }

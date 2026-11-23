@@ -1,26 +1,18 @@
 <?php
 
-/**
- * @copyright  Copyright (c) Flipbox Digital Limited
- * @license    https://flipboxfactory.com/software/saml-sp/license
- * @link       https://www.flipboxfactory.com/software/saml-sp/
- */
+declare(strict_types=1);
 
 namespace flipbox\saml\sp;
 
-use craft\base\Model;
-use craft\console\Application as ConsoleApplication;
-use craft\controllers\UsersController;
-use craft\elements\User as UserElement;
-use craft\events\AuthenticateUserEvent;
-use craft\events\LoginFailureEvent;
-use craft\events\RegisterComponentTypesEvent;
-use craft\events\RegisterUrlRulesEvent;
-use craft\services\Fields;
-use craft\web\UrlManager;
+use CraftCms\Cms\Auth\Enums\AuthError;
+use CraftCms\Cms\Auth\Events\UserAuthenticating;
+use CraftCms\Cms\Support\Facades\TemplateHooks;
+use CraftCms\Cms\Support\Facades\Twig;
+use CraftCms\Cms\View\TemplateMode;
 use flipbox\saml\core\AbstractPlugin;
 use flipbox\saml\core\containers\Saml2Container;
-use flipbox\saml\core\services\Session;
+use flipbox\saml\sp\commands\MetadataCommand;
+use flipbox\saml\sp\commands\RefreshMetadataCommand;
 use flipbox\saml\sp\fields\ExternalIdentity;
 use flipbox\saml\sp\models\Settings;
 use flipbox\saml\sp\records\ProviderIdentityRecord;
@@ -32,293 +24,141 @@ use flipbox\saml\sp\services\messages\AuthnRequest;
 use flipbox\saml\sp\services\Provider;
 use flipbox\saml\sp\services\ProviderIdentity;
 use flipbox\saml\sp\twig\Extension;
+use Illuminate\Support\Facades\Event;
 use SAML2\Compat\AbstractContainer;
-use yii\base\Event;
+use SAML2\Compat\ContainerSingleton;
+
+use function CraftCms\Cms\template;
 
 /**
- * Class Saml
- * @package flipbox\saml\sp
+ * SAML Service Provider: single sign-on into Craft from identity providers.
+ *
+ * @method Settings getSettings()
+ * @method Provider getProvider()
+ * @method ProviderIdentity getProviderIdentity()
  */
 class Saml extends AbstractPlugin
 {
-    /**
-     * The `authError` set on a user when native sign-in is rejected because
-     * `requireSsoLogin` is enabled.
-     */
-    public const AUTH_SSO_REQUIRED = 'ssoRequired';
+    public string $schemaVersion = '3.0.0';
 
-    /**
-     * @inheritdoc
-     */
-    public function init(): void
+    protected array $fieldTypes = [
+        ExternalIdentity::class,
+    ];
+
+    protected array $commands = [
+        MetadataCommand::class,
+        RefreshMetadataCommand::class,
+    ];
+
+    public function boot(): void
     {
-        parent::init();
+        parent::boot();
 
-        $this->initComponents();
-        $this->initEvents();
+        // Only allow SAML sign-in (requireSsoLogin)
+        Event::listen(UserAuthenticating::class, [static::class, 'onUserAuthenticating']);
 
-        // Switch target to console controllers
-        if (\Craft::$app instanceof ConsoleApplication) {
-            $this->controllerNamespace = __NAMESPACE__ . '\commands';
-        }
+        // SSO buttons on the control panel login screen
+        TemplateHooks::register('cp.login.alternative-login-methods', function (array &$context) {
+            $settings = $this->getSettings();
 
-        if (\Craft::$app->getRequest()->getIsSiteRequest()) {
-            // Instantiate + register the twig extension
-            $extension = new Extension();
-            \Craft::$app->getView()->registerTwigExtension($extension);
-        }
-    }
-
-    /**
-     * Events
-     */
-    protected function initEvents(): void
-    {
-
-        /**
-          * CP routes
-          */
-        Event::on(
-            UrlManager::class,
-            UrlManager::EVENT_REGISTER_CP_URL_RULES,
-            [self::class, 'onRegisterCpUrlRules']
-        );
-
-        /**
-         * Clean Frontend Endpoints
-         */
-        Event::on(
-            UrlManager::class,
-            UrlManager::EVENT_REGISTER_SITE_URL_RULES,
-            [static::class, 'onRegisterSiteUrlRules']
-        );
-
-        Event::on(
-            Fields::class,
-            Fields::EVENT_REGISTER_FIELD_TYPES,
-            function(RegisterComponentTypesEvent $event) {
-                $event->types[] = ExternalIdentity::class;
-            }
-        );
-
-        /**
-         * Only allow SAML sign-in (requireSsoLogin)
-         */
-        Event::on(
-            UserElement::class,
-            UserElement::EVENT_BEFORE_AUTHENTICATE,
-            [static::class, 'onBeforeAuthenticate']
-        );
-        Event::on(
-            UsersController::class,
-            UsersController::EVENT_LOGIN_FAILURE,
-            [static::class, 'onLoginFailure']
-        );
-
-        // Show provider buttons
-        \Craft::$app->getView()->hook('cp.login.alternative-login-methods', function(&$context) {
-            $settings = Saml::getInstance()->getSettings();
-            return \Craft::$app->getView()->renderTemplate(
-                'saml-sp/_hooks/login',
-                [
-                    'providers' => $settings->enableCpLoginButtons ?
-                        Saml::getInstance()->getProvider()->findByIdp() :
-                        [],
-                    'requireSsoLogin' => (bool)$settings->requireSsoLogin,
-                ]
-            );
+            return template('saml-sp/_hooks/login', [
+                'providers' => $settings->enableCpLoginButtons ? $this->getProvider()->findByIdp()->get() : [],
+                'requireSsoLogin' => $settings->requireSsoLogin,
+            ], TemplateMode::Cp);
         });
+
+        Twig::registerExtension(new Extension, TemplateMode::Site);
     }
 
     /**
-     * @param RegisterUrlRulesEvent $event
+     * Blocks password sign-in when `requireSsoLogin` is on.
+     *
+     * Craft 6 authenticates *without* checking the password when `performAuthentication` is false, so blocking must
+     * set `authError` instead.
      */
-    public static function onRegisterCpUrlRules(RegisterUrlRulesEvent $event): void
-    {
-        parent::onRegisterCpUrlRules($event);
-
-        // Also serve the SSO/SLO endpoints on control panel requests. Headless installs and
-        // installs with a dedicated CP domain (baseCpUrl without a cpTrigger) treat every request
-        // on that host as a CP request, so site-only rules would 404 there. Access control is
-        // unchanged: the login/logout controllers' allowAnonymous applies to CP requests too.
-        static::onRegisterSiteUrlRules($event);
-    }
-
-    /**
-     * Rejects Craft's native (password or passkey) authentication when
-     * `requireSsoLogin` is enabled. SAML sign-in doesn't call
-     * `User::authenticate()`, so it isn't affected.
-     */
-    public static function onBeforeAuthenticate(AuthenticateUserEvent $event): void
+    public static function onUserAuthenticating(UserAuthenticating $event): void
     {
         $plugin = static::getInstance();
-        if (!$plugin || !$plugin->getSettings()->requireSsoLogin) {
+
+        if (! $plugin instanceof self || ! $plugin->getSettings()->requireSsoLogin) {
             return;
         }
 
-        /** @var UserElement $user */
-        $user = $event->sender;
-        $user->authError = self::AUTH_SSO_REQUIRED;
-        $event->performAuthentication = false;
+        $event->authError = AuthError::InvalidCredentials;
+        $event->performAuthentication = true;
     }
 
-    /**
-     * Replaces Craft's generic login failure message when native sign-in was
-     * rejected by `requireSsoLogin`.
-     */
-    public static function onLoginFailure(LoginFailureEvent $event): void
+    protected function services(): array
     {
-        if ($event->authError === self::AUTH_SSO_REQUIRED) {
-            $event->message = \Craft::t('saml-sp', 'Sign in with single sign-on (SSO).');
-        }
+        return [
+            ...parent::services(),
+            'authnRequest' => AuthnRequest::class,
+            'login' => Login::class,
+            'user' => User::class,
+            'userGroups' => UserGroups::class,
+            'provider' => Provider::class,
+            'providerIdentity' => ProviderIdentity::class,
+        ];
     }
 
-    /**
-     * Components
-     */
-    public function initComponents()
+    protected function controllers(): array
     {
-        $this->setComponents(
-            [
-                'authnRequest' => AuthnRequest::class,
-                'login' => Login::class,
-                'user' => User::class,
-                'userGroups' => UserGroups::class,
-                'provider' => Provider::class,
-                'providerIdentity' => ProviderIdentity::class,
-                'session' => Session::class,
-            ]
-        );
+        return [
+            'login' => controllers\LoginController::class,
+            'logout' => controllers\LogoutController::class,
+            'metadata' => controllers\MetadataController::class,
+            'settings' => controllers\SettingsController::class,
+            'cp.general' => controllers\cp\view\GeneralController::class,
+            'cp.metadata.default' => controllers\cp\view\metadata\DefaultController::class,
+            'cp.metadata.edit' => controllers\cp\view\metadata\EditController::class,
+            'cp.keychain.index' => controllers\cp\view\keychain\IndexController::class,
+            'cp.keychain.edit' => controllers\cp\view\keychain\EditController::class,
+        ];
     }
 
-    /**
-     * @return Settings
-     */
-    public function getSettings(): ?Model
+    protected static function createSettings(): Settings
     {
-        return parent::getSettings();
+        return new Settings;
     }
 
-    /**
-     * @inheritdoc
-     */
-    protected function createSettingsModel(): ?Model
+    public function getAuthnRequest(): AuthnRequest
     {
-        return new Settings([
-            'myType' => Settings::SP,
-        ]);
+        /** @var AuthnRequest */
+        return $this->service('authnRequest');
     }
 
-    /**
-     * Components
-     */
-
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return Provider
-     */
-    public function getProvider()
+    public function getLogin(): Login
     {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('provider');
+        /** @var Login */
+        return $this->service('login');
     }
 
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return ProviderIdentity
-     */
-    public function getProviderIdentity()
+    public function getUser(): User
     {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('providerIdentity');
+        /** @var User */
+        return $this->service('user');
     }
 
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return AuthnRequest
-     */
-    public function getAuthnRequest()
+    public function getUserGroups(): UserGroups
     {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('authnRequest');
+        /** @var UserGroups */
+        return $this->service('userGroups');
     }
 
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return Login
-     */
-    public function getLogin()
-    {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('login');
-    }
-
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return User
-     */
-    public function getUser()
-    {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('user');
-    }
-
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return UserGroups
-     */
-    public function getUserGroups()
-    {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('userGroups');
-    }
-
-    /**
-     * @noinspection PhpDocMissingThrowsInspection
-     * @return Session
-     * @throws \yii\base\InvalidConfigException
-     */
-    public function getSession()
-    {
-        /** @noinspection PhpUnhandledExceptionInspection */
-        /** @noinspection PhpIncompatibleReturnTypeInspection */
-        return $this->get('session');
-    }
-
-    /**
-     * Util Methods
-     */
-
-    /**
-     * @return Saml2Container
-     */
     public function loadSaml2Container(): AbstractContainer
     {
         $container = new Saml2Container($this);
-
-        \SAML2\Compat\ContainerSingleton::setContainer($container);
+        ContainerSingleton::setContainer($container);
 
         return $container;
     }
 
-    /**
-     * @return string
-     */
-    public function getProviderRecordClass()
+    public function getProviderRecordClass(): string
     {
         return ProviderRecord::class;
     }
 
-    /**
-     * @return string
-     */
-    public function getProviderIdentityRecordClass()
+    public function getProviderIdentityRecordClass(): string
     {
         return ProviderIdentityRecord::class;
     }

@@ -1,14 +1,19 @@
-tests/_craft/config/project/
-/build
-/vendor
-/storage
-composer.phar
-composer.lock
-.DS_Store
-.idea
-.env
-node_modules
 
+.DS_Store
+.env
+.idea
+.phpunit.cache
+.phpunit.result.cache
+/build
+/storage
+/vendor
 # Tests
-tests/_support/_generated
+composer.lock
+composer.phar
 cpresources/
+dev/.runtime
+node_modules
+tests/_craft/config/project/
+tests/_output
+tests/_support/_generated
+tests/.env

@@ -1,249 +1,109 @@
 <?php
 
-/**
- * @copyright  Copyright (c) Flipbox Digital Limited
- */
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\services\login;
 
-use craft\base\Component;
-use craft\elements\User as UserElement;
-use craft\helpers\StringHelper;
-use craft\models\UserGroup;
+use CraftCms\Cms\Support\Facades\UserGroups as UserGroupsService;
+use CraftCms\Cms\Support\Facades\Users;
+use CraftCms\Cms\Support\Str;
+use CraftCms\Cms\User\Data\UserGroup;
+use CraftCms\Cms\User\Elements\User as UserElement;
+use flipbox\saml\core\services\PluginService;
 use flipbox\saml\sp\events\UserGroupAssign;
 use flipbox\saml\sp\models\Settings;
 use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\Saml;
 use SAML2\Assertion;
 use SAML2\Response;
-use yii\base\UserException;
 
 /**
- * Class UserGroups
- * @package flipbox\saml\sp\services
+ * Syncs a user's groups from the groups attribute(s) in the Response. Only groups that already exist (matched by
+ * handle) are assigned; groups never grant admin.
  */
-class UserGroups extends Component
+class UserGroups extends PluginService
 {
     use AssertionTrait;
-    public const EVENT_BEFORE_USER_GROUP_ASSIGN = 'eventBeforeUserGroupAssign';
 
-    /**
-     * @param string $groupName
-     * @return UserGroup|null
-     * @throws UserException
-     * @throws \craft\errors\WrongEditionException
-     */
-    protected function find($groupName)
+    protected function find(string $groupName): ?UserGroup
     {
-        $groupHandle = StringHelper::camelCase($groupName);
-        Saml::debug("GROUP LOOKUP ${groupName}");
+        $groupHandle = Str::camel($groupName);
 
-        if (!$userGroup = \Craft::$app->getUserGroups()->getGroupByHandle($groupHandle)) {
-            Saml::warning(
-                sprintf(
-                    "Group handle %s not found." .
-                    " This group must be created by an admin users before user can be assigned to it.",
-                    $groupHandle
-                )
-            );
+        if (! $userGroup = UserGroupsService::getGroupByHandle($groupHandle)) {
+            Saml::warning(sprintf('Group handle %s not found. This group must be created by an admin user before users can be assigned to it.', $groupHandle));
         }
 
         return $userGroup;
     }
 
-    /**
-     * @param UserElement $user
-     * @param Response $response
-     * @return bool
-     * @throws UserException
-     * @throws \craft\errors\WrongEditionException
-     */
-    public function sync(UserElement $user, Response $response, ProviderRecord $serviceProvider, Settings $settings)
+    public function sync(UserElement $user, Response $response, ProviderRecord $serviceProvider, Settings $settings): bool
     {
         $groups = [];
         foreach ($this->getAssertions($response, $serviceProvider) as $assertion) {
-            // add all of the groups from assertions to the groups array
-            $groups = array_merge(
-                $groups,
-                $this->getGroupsByAssertion(
-                    $assertion,
-                    $settings
-                )
-            );
+            $groups = [...$groups, ...$this->getGroupsByAssertion($assertion, $settings)];
         }
 
-        // sync the groups
-        $this->syncGroups(
-            $user,
-            $response,
-            $groups,
-            $settings
-        );
-
-        $this->assignDefaultGroups(
-            $user,
-            $settings
-        );
+        $this->syncGroups($user, $response, $groups, $settings);
+        $this->assignDefaultGroups($user);
 
         return true;
     }
 
     /**
-     * @param Assertion $assertion
-     * @param Settings $settings
-     * @return array
-     * @throws UserException
-     * @throws \craft\errors\WrongEditionException
+     * @return list<UserGroup>
      */
-    protected function getGroupsByAssertion(
-        Assertion $assertion,
-        Settings $settings,
-    ) {
-        /**
-         * Nothing to do, move on
-         */
-        if (false === $settings->syncGroups) {
+    protected function getGroupsByAssertion(Assertion $assertion, Settings $settings): array
+    {
+        if (! $settings->syncGroups) {
             return [];
         }
 
-        $groupNames = $settings->groupAttributeNames;
         $groups = [];
-        /**
-         * Make sure there is an attribute statement
-         */
-        if (!$assertion->getAttributes()) {
-            Saml::debug(
-                'No attribute statement found, moving on.'
-            );
-            return [];
-        }
-
         foreach ($assertion->getAttributes() as $attributeName => $attributeValue) {
-            Saml::debug(
-                sprintf(
-                    'Is attribute group? "%s" in %s',
-                    $attributeName,
-                    json_encode($groupNames)
-                )
-            );
-            /**
-             * Is there a group name match?
-             * Match the attribute name to the specified name in the plugin settings
-             */
-            if (in_array($attributeName, $groupNames)) {
-                /**
-                 * Loop thru all of the attributes values because they could have multiple values.
-                 * Example XML:
-                 * <saml2:Attribute Name="groups" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri">
-                 *   <saml2:AttributeValue xmlns:xs="http://www.w3.org/2001/XMLSchema"
-                 *           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="xs:string">
-                 *           craft_admin
-                 *           </saml2:AttributeValue>
-                 *   <saml2:AttributeValue xmlns:xs="http://www.w3.org/2001/XMLSchema"
-                 *           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="xs:string">
-                 *           craft_member
-                 *           </saml2:AttributeValue>
-                 * </saml2:Attribute>
-                 */
-                if (!is_array($attributeValue)) {
-                    $attributeValue = [$attributeValue];
-                }
+            if (! in_array($attributeName, $settings->groupAttributeNames, true)) {
+                continue;
+            }
 
-                foreach ($attributeValue as $groupName) {
-                    if ($group = $this->find($groupName)) {
-                        Saml::debug(
-                            sprintf(
-                                'Assigning group: %s',
-                                $group->name
-                            )
-                        );
-                        $groups[] = $group;
-                    } else {
-                        Saml::debug(
-                            sprintf(
-                                'Group not found: %s',
-                                $groupName
-                            )
-                        );
-                    }
+            foreach ((array) $attributeValue as $groupName) {
+                if (is_string($groupName) && $group = $this->find($groupName)) {
+                    $groups[] = $group;
                 }
             }
         }
-        /**
-         * just return if this is empty
-         */
-        if (empty($groups)) {
-            return [];
-        }
+
         return $groups;
     }
 
     /**
-     * @param UserElement $user
-     * @param Response $response
-     * @param UserGroup[] $groups
-     * @param Settings $settings
-     * @throws \Throwable
+     * @param  list<UserGroup>  $groups
      */
-    protected function syncGroups(
-        UserElement $user,
-        Response $response,
-        array $groups,
-        Settings $settings,
-    ) {
-        $event = new UserGroupAssign();
-        $event->user = $user;
-        $event->response = $response;
-        $event->existingGroups = $existingGroups = $this->getExistingGroups($user);
-        $event->groupsFoundInAssertions = $groups;
+    protected function syncGroups(UserElement $user, Response $response, array $groups, Settings $settings): void
+    {
+        $existingGroups = $this->getExistingGroups($user);
+        $keepExisting = ! $settings->syncGroups || $settings->mergeExistingGroups;
 
-        /**
-         * Keep existing groups when merging, and always when group sync is off (a login must not remove
-         * groups then, whatever mergeExistingGroups says). Listeners of EVENT_BEFORE_USER_GROUP_ASSIGN
-         * can still change the assignment.
-         */
-        $keepExisting = !$settings->syncGroups || $settings->mergeExistingGroups;
+        event($event = new UserGroupAssign(
+            user: $user,
+            response: $response,
+            existingGroups: $existingGroups,
+            groupsFoundInAssertions: $groups,
+            groupToBeAssigned: [...($keepExisting ? $existingGroups : []), ...$groups],
+        ));
 
-        $event->groupToBeAssigned = array_merge($keepExisting ? $existingGroups : [], $groups);
+        $groupIds = array_values(array_unique(array_map(fn (UserGroup $group) => (int) $group->id, $event->groupToBeAssigned)));
 
-        $this->trigger(
-            static::EVENT_BEFORE_USER_GROUP_ASSIGN,
-            $event
-        );
-
-        if (\Craft::$app->getUsers()->assignUserToGroups(
-            $user->id,
-            // pass the list of unique ids
-            array_unique(
-                array_map(
-                    function($group) {
-                        return (int)$group->id;
-                    },
-                    $event->groupToBeAssigned
-                )
-            )
-        )) {
-            $user->setGroups(
-                $event->groupToBeAssigned
-            );
+        if (Users::assignUserToGroups((int) $user->id, $groupIds)) {
+            $user->setGroups($event->groupToBeAssigned);
         }
-        return;
     }
 
     /**
-     * The user's groups as stored, plus any set on the element but not saved yet.
-     *
-     * The element's getGroups() is cached from the first call. If anything loaded it earlier in this login
-     * (another listener or plugin), it misses groups assigned after that without setGroups() (e.g. by
-     * Users::assignUserToGroups() in Login::EVENT_AFTER_RESPONSE_TO_USER), and passing it to
-     * assignUserToGroups() would remove them.
-     *
-     * @return UserGroup[]
+     * @return list<UserGroup>
      */
     protected function getExistingGroups(UserElement $user): array
     {
         $groups = [];
-        foreach (\Craft::$app->getUserGroups()->getGroupsByUserId($user->id) as $group) {
+        foreach (UserGroupsService::getGroupsByUserId((int) $user->id) as $group) {
             $groups[$group->id] = $group;
         }
         foreach ($user->getGroups() as $group) {
@@ -253,44 +113,32 @@ class UserGroups extends Component
         return array_values($groups);
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool|null
-     */
-    protected function assignDefaultGroups(\craft\elements\User $user, Settings $settings)
+    protected function assignDefaultGroups(UserElement $user): void
     {
-        $groups = array_merge(
-            $this->getExistingGroups($user),
-            $newGroups = $this->getDefaultGroups()
-        );
+        $newGroups = $this->getDefaultGroups();
 
-        /**
-         * if it's not empty add the groups
-         */
-        if (!empty($newGroups)) {
-            $groupIds = array_map(
-                function($group) {
-                    return (int)$group->id;
-                },
-                $groups
-            );
-
-            if (\Craft::$app->getUsers()->assignUserToGroups($user->id, array_unique($groupIds))) {
-                $user->setGroups($groups);
-            }
+        if ($newGroups === []) {
+            return;
         }
 
-        return null;
+        $groups = [...$this->getExistingGroups($user), ...$newGroups];
+        $groupIds = array_values(array_unique(array_map(fn (UserGroup $group) => (int) $group->id, $groups)));
+
+        if (Users::assignUserToGroups((int) $user->id, $groupIds)) {
+            $user->setGroups($groups);
+        }
     }
 
     /**
-     * @return array
+     * @return list<UserGroup>
      */
-    protected function getDefaultGroups()
+    protected function getDefaultGroups(): array
     {
         $groups = [];
         foreach (Saml::getInstance()->getSettings()->defaultGroupAssignments as $groupId) {
-            $groups[$groupId] = \Craft::$app->getUserGroups()->getGroupById($groupId);
+            if (is_numeric($groupId) && $group = UserGroupsService::getGroupById((int) $groupId)) {
+                $groups[] = $group;
+            }
         }
 
         return $groups;

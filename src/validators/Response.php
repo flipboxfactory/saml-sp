@@ -1,5 +1,6 @@
 <?php
 
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\validators;
 
@@ -27,6 +28,7 @@ class Response
      * @var bool
      */
     private $requireResponseToBeSigned = true;
+
     /**
      * @var bool
      */
@@ -41,9 +43,8 @@ class Response
 
     /**
      * Response constructor.
-     * @param AbstractProvider $identityProvider
-     * @param AbstractProvider $serviceProvider
-     * @param InResponseTo|null $inResponseTo defaults to allowing unsolicited responses, like the plugin setting
+     *
+     * @param  InResponseTo|null  $inResponseTo  defaults to allowing unsolicited responses, like the plugin setting
      */
     public function __construct(
         AbstractProvider $identityProvider,
@@ -56,7 +57,7 @@ class Response
         $this->serviceProvider = $serviceProvider;
         $this->requireResponseToBeSigned = $requireResponseToBeSigned;
         $this->requireAssertionsToBeSigned = $requireAssertionsToBeSigned;
-        $this->inResponseTo = $inResponseTo ?? new InResponseTo();
+        $this->inResponseTo = $inResponseTo ?? new InResponseTo;
 
         $this->addValidators();
     }
@@ -64,7 +65,7 @@ class Response
     private function addValidators()
     {
         $this->validators = [
-            new IsSuccessful(),
+            new IsSuccessful,
             new DestinationMatches(
                 new Destination(
                     $this->serviceProvider->firstSpAcsService()->getLocation()
@@ -73,19 +74,15 @@ class Response
 
         ];
         if ($keyStore = $this->identityProvider->signingXMLSecurityKeyStore()) {
-            $this->validators[] = new SignedElement($keyStore, $this->requireResponseToBeSigned, "Response");
+            $this->validators[] = new SignedElement($keyStore, $this->requireResponseToBeSigned, 'Response');
         } elseif ($this->requireResponseToBeSigned) {
-            throw new \Exception("Response must be signed");
+            throw new \Exception('Response must be signed');
         }
     }
 
-    /**
-     * @param $response
-     * @return ResponseResult
-     */
     public function validate($response): ResponseResult
     {
-        $responseResult = new ResponseResult();
+        $responseResult = new ResponseResult;
         foreach ($this->validators as $validator) {
             $validator->validate($response, $responseResult);
         }
@@ -99,14 +96,9 @@ class Response
             $responseResult->addError($error);
         }
 
-
         return $responseResult;
     }
 
-    /**
-     * @param SamlResponse $response
-     * @param ResponseResult $responseResult
-     */
     protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
     {
         $assertionResult = null;
@@ -125,10 +117,6 @@ class Response
         }
     }
 
-    /**
-     * @param ResponseResult $responseResult
-     * @param AssertionResult $assertionResult
-     */
     private function addErrorsToResult(ResponseResult $responseResult, AssertionResult $assertionResult)
     {
         foreach ($assertionResult->getErrors() as $error) {
