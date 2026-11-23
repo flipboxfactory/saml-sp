@@ -29,11 +29,19 @@ it('blocks sign-in without a password when requireSsoLogin is on', function () {
         ->and(app(AuthMethods::class)->authenticate($this->admin(), ['password' => 'wrong']))->toBeFalse();
 });
 
+it('accepts the control panel login form by default', function () {
+    // Control for the test below: proves the form logs in, so its rejection isn't vacuous
+    $this->postJson('/admin/actions/users/login', ['loginName' => $this->admin()->username, 'password' => ADMIN_PASSWORD])
+        ->assertOk();
+
+    $this->assertLoggedInAs($this->admin());
+});
+
 it('rejects the control panel login form when requireSsoLogin is on', function () {
     $this->plugin()->getSettings()->requireSsoLogin = true;
 
     $this->postJson('/admin/actions/users/login', ['loginName' => $this->admin()->username, 'password' => ADMIN_PASSWORD])
         ->assertStatus(400);
 
-    $this->assertGuest('craft');
+    $this->assertNotLoggedIn();
 });
