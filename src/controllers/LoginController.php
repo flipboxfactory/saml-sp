@@ -163,9 +163,9 @@ class LoginController extends AbstractController
      */
     protected function redirectToAcsHost(Request $request, AbstractProvider $sp): ?RedirectResponse
     {
-        $acsOrigin = static::origin($sp->firstSpAcsService()?->getLocation());
+        $acsOrigin = self::origin($sp->firstSpAcsService()?->getLocation());
 
-        if (! $request->isMethod('GET') || $acsOrigin === null || static::origin($request->getSchemeAndHttpHost()) === $acsOrigin) {
+        if (! $request->isMethod('GET') || $acsOrigin === null || self::origin($request->getSchemeAndHttpHost()) === $acsOrigin) {
             return null;
         }
 

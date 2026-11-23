@@ -80,7 +80,7 @@ class Saml extends AbstractPlugin
     {
         $plugin = static::getInstance();
 
-        if (! $plugin instanceof self || ! $plugin->getSettings()->requireSsoLogin) {
+        if (! $plugin->getSettings()->requireSsoLogin) {
             return;
         }
 

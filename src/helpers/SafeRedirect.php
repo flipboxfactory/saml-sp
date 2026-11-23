@@ -69,6 +69,7 @@ class SafeRedirect
         }
 
         foreach ((array) Saml::getInstance()->getSettings()->allowedRedirectHosts as $host) {
+            // @phpstan-ignore function.alreadyNarrowedType (config files can set anything)
             if (is_string($host) && trim($host) !== '') {
                 $hosts[] = strtolower(trim($host));
             }

@@ -46,7 +46,7 @@ class InResponseTo
      */
     public static function remember(string $requestId): void
     {
-        Cache::put(static::cacheKey($requestId), Saml::getInstance()->getSession()->getId(), static::TTL);
+        Cache::put(self::cacheKey($requestId), Saml::getInstance()->getSession()->getId(), static::TTL);
     }
 
     /**
@@ -114,7 +114,7 @@ class InResponseTo
     private function consume(string $requestId): bool
     {
         // One use only: pull() removes it
-        $sessionId = Cache::pull(static::cacheKey($requestId));
+        $sessionId = Cache::pull(self::cacheKey($requestId));
         if (! is_string($sessionId)) {
             return false;
         }

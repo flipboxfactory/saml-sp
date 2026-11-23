@@ -7,6 +7,8 @@ namespace flipbox\saml\sp\validators;
 use flipbox\saml\core\AbstractPlugin;
 use Illuminate\Support\Facades\Log;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
+use SAML2\Assertion\Validation\Result as AssertionResult;
+use SAML2\Response\Validation\Result as ResponseResult;
 use SAML2\SignedElement as SamlSignedElement;
 
 class SignedElement
@@ -31,16 +33,16 @@ class SignedElement
      *
      * @param  XMLSecurityKey[]  $xmlSecurityKeyStore
      */
-    public function __construct(array $xmlSecurityKeyStore, $requireSignature = true, $elementName = '')
+    public function __construct(array $xmlSecurityKeyStore, bool $requireSignature = true, string $elementName = '')
     {
         $this->xmlSecurityKeyStore = $xmlSecurityKeyStore;
         $this->requireSignature = $requireSignature;
         $this->elementName = $elementName;
     }
 
-    public function validate(SamlSignedElement $signedElement, $result)
+    public function validate(SamlSignedElement $signedElement, AssertionResult|ResponseResult $result): AssertionResult|ResponseResult
     {
-        /** @var \Exception $error */
+        /** @var \Exception[] $errors */
         $errors = [];
         foreach ($this->xmlSecurityKeyStore as $key) {
             try {

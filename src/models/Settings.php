@@ -114,6 +114,8 @@ class Settings extends AbstractSettings implements SettingsInterface
      * A list of strings that will be used to look through the attributes xml
      * nodes sent by the IDP to be identified as a group. This is a key to the
      * group name values.
+     *
+     * @var string[]
      */
     public array $groupAttributeNames = [
         'groups',
@@ -122,6 +124,8 @@ class Settings extends AbstractSettings implements SettingsInterface
     /**
      * An array of user group ids. Users will automatically be assigned to these group
      * ids.
+     *
+     * @var array<int|string>
      */
     public array $defaultGroupAssignments = [];
 
@@ -183,6 +187,8 @@ class Settings extends AbstractSettings implements SettingsInterface
      *     }
      * ],
      * ```
+     *
+     * @var array<string, string|callable>
      *
      * @deprecated
      */

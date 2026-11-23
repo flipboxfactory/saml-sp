@@ -17,6 +17,7 @@ class ProviderIdentityRecord extends AbstractProviderIdentity
     /**
      * @return BelongsTo<ProviderRecord, $this>
      */
+    // @phpstan-ignore method.childReturnType (BelongsTo generics are invariant; saml-core should declare `covariant AbstractProvider`)
     public function provider(): BelongsTo
     {
         return $this->belongsTo(ProviderRecord::class, 'providerId');

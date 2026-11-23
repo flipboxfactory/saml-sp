@@ -17,6 +17,7 @@ use SAML2\Assertion\Validation\SubjectConfirmationConstraintValidator;
 use SAML2\Configuration\Destination;
 use SAML2\EncryptedAssertion;
 use SAML2\Response;
+use SAML2\XML\saml\SubjectConfirmation;
 
 class Assertion
 {
@@ -30,14 +31,17 @@ class Assertion
      */
     private $serviceProvider;
 
-    private $requireSignature = true;
+    private bool $requireSignature = true;
 
     /**
      * @var Response
      */
     private $response;
 
-    private $validators;
+    /**
+     * @var array<AssertionConstraintValidator|SubjectConfirmationConstraintValidator|SignedElement>
+     */
+    private array $validators = [];
 
     private InResponseTo $inResponseTo;
 
@@ -67,7 +71,7 @@ class Assertion
     /**
      * @throws \Exception
      */
-    private function addValidators()
+    private function addValidators(): void
     {
         $this->validators = [
             new ConstraintValidator\NotBefore,
@@ -94,7 +98,7 @@ class Assertion
         }
     }
 
-    public function validate($assertion): Result
+    public function validate(SamlAssertion|EncryptedAssertion $assertion): Result
     {
         // Decrypt if needed
         if ($assertion instanceof EncryptedAssertion) {
@@ -130,11 +134,14 @@ class Assertion
         return $result;
     }
 
+    /**
+     * @param  SubjectConfirmation[]  $subjectConfirmations
+     */
     protected function validateSubjectConfirmations(
         SubjectConfirmationConstraintValidator $validator,
         array $subjectConfirmations,
         Result $result,
-    ) {
+    ): void {
         foreach ($subjectConfirmations as $subjectConfirmation) {
             $validator->validate($subjectConfirmation, $result);
         }

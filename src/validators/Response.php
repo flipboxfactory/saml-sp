@@ -35,9 +35,9 @@ class Response
     private $requireAssertionsToBeSigned = true;
 
     /**
-     * @var array
+     * @var array<IsSuccessful|DestinationMatches|SignedElement>
      */
-    private $validators = [];
+    private array $validators = [];
 
     private InResponseTo $inResponseTo;
 
@@ -49,8 +49,8 @@ class Response
     public function __construct(
         AbstractProvider $identityProvider,
         AbstractProvider $serviceProvider,
-        $requireResponseToBeSigned = true,
-        $requireAssertionsToBeSigned = true,
+        bool $requireResponseToBeSigned = true,
+        bool $requireAssertionsToBeSigned = true,
         ?InResponseTo $inResponseTo = null,
     ) {
         $this->identityProvider = $identityProvider;
@@ -62,7 +62,7 @@ class Response
         $this->addValidators();
     }
 
-    private function addValidators()
+    private function addValidators(): void
     {
         $this->validators = [
             new IsSuccessful,
@@ -80,7 +80,7 @@ class Response
         }
     }
 
-    public function validate($response): ResponseResult
+    public function validate(SamlResponse $response): ResponseResult
     {
         $responseResult = new ResponseResult;
         foreach ($this->validators as $validator) {
@@ -99,7 +99,7 @@ class Response
         return $responseResult;
     }
 
-    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
+    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult): void
     {
         $assertionResult = null;
         foreach ($response->getAssertions() as $assertion) {
@@ -117,7 +117,7 @@ class Response
         }
     }
 
-    private function addErrorsToResult(ResponseResult $responseResult, AssertionResult $assertionResult)
+    private function addErrorsToResult(ResponseResult $responseResult, AssertionResult $assertionResult): void
     {
         foreach ($assertionResult->getErrors() as $error) {
             $responseResult->addError($error);
