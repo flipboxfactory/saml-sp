@@ -48,8 +48,6 @@ trait BuildsSaml
 
         $provider->setMetadataModel($plugin->getMetadata()->create($plugin->getSettings(), $provider));
         $provider->entityId = (string) $provider->getEntityId();
-        // As AbstractProviderService::create() does: prepareForSave() hashes `metadata` before writing the model's XML
-        $provider->metadata = $provider->toXmlString();
 
         /** @var ProviderRecord */
         return $plugin->getProvider()->save($provider);
