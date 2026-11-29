@@ -11,6 +11,7 @@ use CraftCms\Cms\Plugin\Testing\PluginTestCase;
 use CraftCms\Cms\User\Models\User;
 use flipbox\saml\sp\Saml;
 use flipbox\saml\sp\tests\Support\BuildsSaml;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Override;
 
@@ -31,6 +32,27 @@ abstract class TestCase extends PluginTestCase
         );
 
         $this->plugin()->loadSaml2Container();
+    }
+
+    /**
+     * Runs SQLite tests against a database file rather than `:memory:`.
+     *
+     * Testbench resets the refreshed-database state after every test on an in-memory database, so each test rebuilt it
+     * (migrate:fresh plus Craft's install). With a file it's built once and each test runs in a rolled-back transaction.
+     */
+    #[Override]
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+
+        $config = $app->make(Repository::class);
+        $connection = 'database.connections.'.$config->get('database.default');
+
+        if ($config->get("$connection.driver") === 'sqlite' && $config->get("$connection.database") === ':memory:') {
+            $path = sys_get_temp_dir().'/saml-sp-tests-'.md5(__DIR__).'.sqlite';
+            touch($path);
+            $config->set("$connection.database", $path);
+        }
     }
 
     /**
