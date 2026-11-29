@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\events;
 
-use yii\base\Event;
+use SAML2\AuthnRequest as SamlAuthnRequest;
 
-class AuthnRequest extends Event
+/**
+ * An AuthnRequest was created. Listeners may change it before it's signed and sent.
+ */
+class AuthnRequest
 {
-    /** @var \SAML2\AuthnRequest */
-    public $message;
+    public function __construct(public SamlAuthnRequest $message) {}
 }

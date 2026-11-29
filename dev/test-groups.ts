@@ -64,7 +64,7 @@ const scenarios: Scenario[] = [
 
 // As www-data (the web server user, which owns storage/); the last line is the command's output
 const craft = async (...args: string[]) =>
-    (await Bun.$`docker compose -f ${resolve(dir, "compose.yaml")} exec -T -u www-data web php craft ${args} --interactive=0`.text())
+    (await Bun.$`docker compose -f ${resolve(dir, "compose.yaml")} exec -T -u www-data web php artisan ${args} --no-interaction`.text())
         .trim()
         .split("\n")
         .pop()!;
@@ -85,10 +85,10 @@ let failed = 0;
 try {
     for (const s of scenarios) {
         await Bun.write(overridesPath, JSON.stringify({ settings: s.settings ?? {}, hooks: s.hooks ?? {} }, null, 2));
-        await craft("sandbox/set-groups", email, s.start.join(","));
+        await craft("sandbox:set-groups", email, s.start.join(","));
 
         const status = await login();
-        const actual = await craft("sandbox/groups", email);
+        const actual = await craft("sandbox:groups", email);
         const expected = s.expect.length ? [...s.expect].sort().join(",") : "-";
         const ok = status >= 300 && status < 400 && actual === expected;
         if (!ok) failed++;

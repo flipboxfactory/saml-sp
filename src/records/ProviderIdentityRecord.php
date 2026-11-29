@@ -1,36 +1,25 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/12/18
- * Time: 9:33 PM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\records;
 
 use flipbox\saml\core\records\AbstractProviderIdentity;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Class ProviderIdentityRecord
- * @package flipbox\saml\sp\records
- * @property int $userId
- * @property bool $enabled
- * @property string $sessionId
+ * A Craft user's identity (NameID) at an identity provider.
  */
 class ProviderIdentityRecord extends AbstractProviderIdentity
 {
     public const TABLE_ALIAS = 'saml_sp_provider_identity';
 
     /**
-     * @inheritdoc
+     * @return BelongsTo<ProviderRecord, $this>
      */
-    public function getProvider()
+    // @phpstan-ignore method.childReturnType (BelongsTo generics are invariant; saml-core should declare `covariant AbstractProvider`)
+    public function provider(): BelongsTo
     {
-        return $this->hasOne(
-            ProviderRecord::class,
-            [
-                'id' => 'providerId',
-            ]
-        );
+        return $this->belongsTo(ProviderRecord::class, 'providerId');
     }
 }

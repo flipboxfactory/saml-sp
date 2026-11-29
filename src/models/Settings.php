@@ -1,10 +1,6 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/9/18
- * Time: 9:37 AM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\models;
 
@@ -14,12 +10,12 @@ use flipbox\saml\core\models\SettingsInterface;
 
 class Settings extends AbstractSettings implements SettingsInterface
 {
+    protected ?string $myType = self::SP;
+
     /**
      * Craft will show the IDP login buttons on the /admin/login page.
-     *
-     * @var bool
      */
-    public $enableCpLoginButtons = true;
+    public bool $enableCpLoginButtons = true;
 
     /**
      * Only allow users to sign in through SAML. When true, Craft's native password
@@ -29,73 +25,53 @@ class Settings extends AbstractSettings implements SettingsInterface
      *
      * Keep a way back in if the IdP is unavailable: drive this from an environment
      * variable, and/or use `php craft users/impersonate` from the command line.
-     *
-     * @var bool
      */
-    public $requireSsoLogin = false;
+    public bool $requireSsoLogin = false;
 
     /**
      * Require the Response message to be signed. Messages that aren't signed can be manipulated.
      * RECOMMENDED TO BE SET TO TRUE
-     *
-     * @var bool
      */
-    public $requireResponseToBeSigned = true;
+    public bool $requireResponseToBeSigned = true;
+
     /**
      * Require the Assertion (inside the Response message) to be signed. Messages that aren't signed can be manipulated.
      * RECOMMENDED TO BE SET TO TRUE
-     *
-     * @var bool
      */
-    public $requireAssertionToBeSigned = true;
+    public bool $requireAssertionToBeSigned = true;
 
     /**
      * Accept IdP-initiated (unsolicited) logins: a Response without InResponseTo, such as one started from
      * an app tile on the IdP's dashboard. A Response that does have InResponseTo must always answer an
      * AuthnRequest this site sent, and only once. Set to false if every login starts from this site.
-     *
-     * @var bool
      */
-    public $allowIdpInitiatedLogin = true;
+    public bool $allowIdpInitiatedLogin = true;
 
     /**
      * When a user logs into the IDP but is not enabled in Craft, the user will
      * be enabled. The IDP should be the authority on whether the user is active
      * or not. Users should be disabled from the IDP if they shouldn't be
      * enabled. If this setting is false, a user exception will be thrown.
-     *
-     * @var bool
      */
-    public $enableUsers = true;
+    public bool $enableUsers = true;
 
-    /**
-     *
-     * @var bool
-     */
-    public $signAuthnRequest = true;
+    public bool $signAuthnRequest = true;
 
-    /**
-     *
-     * @var bool
-     */
-    public $wantsSignedAssertions = true;
+    public bool $wantsSignedAssertions = true;
 
     /**
      * When true, if the user is not found in Craft (after the user logs in successfully), the user will be created.
      * If this is false, a user exception will be thrown.
      *
-     * @var bool
      * @deprecated
      */
-    public $mergeLocalUsers = true;
+    public bool $mergeLocalUsers = true;
 
     /**
      * When a user logs in successfully but is not found in Craft, that user
      * will be created. If this is false, a user exception will be thrown.
-     *
-     * @var bool
      */
-    public $createUser = true;
+    public bool $createUser = true;
 
     /**
      * Override the use of the NameID to set and looking-up the username. Set this to the name of the assertion
@@ -106,10 +82,8 @@ class Settings extends AbstractSettings implements SettingsInterface
      * For example, if your IdP sends the NameID as a uuid and you don't want that as username,
      * set `nameIdAttributeOverride` to another assertion attribute name coming from the IdP (ie,
      * `'nameIdAttributeOverride' => 'Email',` or `'nameIdAttributeOverride' => ClaimTypes::EMAIL_ADDRESS,`).
-     *
-     * @var null|string
      */
-    public $nameIdAttributeOverride;
+    public ?string $nameIdAttributeOverride = null;
 
     /**
      * When a group is found that does not exist in Craft, it will be created.
@@ -117,37 +91,33 @@ class Settings extends AbstractSettings implements SettingsInterface
      * Deprecated due to Craft CMS 3.5 making the project config more prevalent. Since these changes won't be
      * protected from being overwritten on production, we need to remove this feature.
      *
-     * @var bool
      * @deprecated
      */
-    public $autoCreateGroups = true;
+    public bool $autoCreateGroups = true;
 
     /**
      * Attempt to sync groups via the groups array map in $groupAttributeNames.
      * When false, logins never remove a user's groups; only $defaultGroupAssignments
      * (and EVENT_BEFORE_USER_GROUP_ASSIGN listeners) change them.
-     *
-     * @var bool
      */
-    public $syncGroups = true;
+    public bool $syncGroups = true;
 
     /**
      * When true, the plugin will merge the existing groups the user has assigned with the
      * groups found in the SSO/SAML Response.
      * If you want groups to be strictly managed by the plugin, toggle this to false.
      * Only applies while $syncGroups is true.
-     * @var bool
      */
-    public $mergeExistingGroups = true;
+    public bool $mergeExistingGroups = true;
 
     /**
      * A list of strings that will be used to look through the attributes xml
      * nodes sent by the IDP to be identified as a group. This is a key to the
      * group name values.
      *
-     * @var array
+     * @var string[]
      */
-    public $groupAttributeNames = [
+    public array $groupAttributeNames = [
         'groups',
     ];
 
@@ -155,9 +125,9 @@ class Settings extends AbstractSettings implements SettingsInterface
      * An array of user group ids. Users will automatically be assigned to these group
      * ids.
      *
-     * @var array
+     * @var array<int|string>
      */
-    public $defaultGroupAssignments = [];
+    public array $defaultGroupAssignments = [];
 
     /**
      * An array map with the Response attribute names as the array keys and the
@@ -218,10 +188,11 @@ class Settings extends AbstractSettings implements SettingsInterface
      * ],
      * ```
      *
-     * @var array
+     * @var array<string, string|callable>
+     *
      * @deprecated
      */
-    public $responseAttributeMap = [
+    public array $responseAttributeMap = [
         // "IDP Attribute Name" => "Craft Property Name"
         ClaimTypes::EMAIL_ADDRESS => 'email',
         ClaimTypes::GIVEN_NAME => 'firstName',
@@ -232,17 +203,12 @@ class Settings extends AbstractSettings implements SettingsInterface
         'lastName' => 'lastName',
     ];
 
-    /**
-     *
-     * @var string
-     */
-    public $relayStateOverrideParam = 'RelayState';
+    public string $relayStateOverrideParam = 'RelayState';
 
     /**
      * Whether to base64_encode the relay state or not
-     * @var bool
      */
-    public $encodeRelayState = true;
+    public bool $encodeRelayState = true;
 
     /**
      * Extra hosts that RelayState may redirect to after login, e.g. ['www.example.com'] when the
@@ -252,5 +218,5 @@ class Settings extends AbstractSettings implements SettingsInterface
      *
      * @var string[]
      */
-    public $allowedRedirectHosts = [];
+    public array $allowedRedirectHosts = [];
 }

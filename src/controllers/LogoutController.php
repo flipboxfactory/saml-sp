@@ -1,38 +1,19 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/10/18
- * Time: 11:52 AM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\controllers;
 
 use flipbox\saml\core\controllers\messages\AbstractLogoutController;
-use flipbox\saml\core\records\ProviderInterface;
+use flipbox\saml\core\records\AbstractProvider;
 use flipbox\saml\sp\traits\SamlPluginEnsured;
 
-/**
- * Class LogoutController
- *
- * @package flipbox\saml\sp\controllers
- */
 class LogoutController extends AbstractLogoutController
 {
     use SamlPluginEnsured;
 
-    /**
-     * @param null $uid
-     * @return bool|ProviderInterface
-     */
-    protected function getRemoteProvider($uid = null)
+    protected function getRemoteProvider(?string $uid = null): ?AbstractProvider
     {
-        $condition = [];
-        if ($uid) {
-            $condition = [
-                'uid' => $uid,
-            ];
-        }
-        return $this->getPlugin()->getProvider()->findByIdp($condition)->one();
+        return $this->getPlugin()->getProvider()->findByIdp($uid ? ['uid' => $uid] : [])->first();
     }
 }

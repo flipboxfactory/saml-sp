@@ -1,95 +1,39 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/12/18
- * Time: 9:33 PM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\records;
 
 use flipbox\saml\core\helpers\UrlHelper;
 use flipbox\saml\core\models\AbstractSettings;
 use flipbox\saml\core\records\AbstractProvider;
-use flipbox\saml\core\records\ProviderInterface;
-use flipbox\saml\sp\models\Settings;
 use flipbox\saml\sp\Saml;
 
-class ProviderRecord extends AbstractProvider implements ProviderInterface
+/**
+ * An identity provider, or this site's own service provider.
+ */
+class ProviderRecord extends AbstractProvider
 {
-    /**
-     * The table alias
-     */
     public const TABLE_ALIAS = 'saml_sp_providers';
 
-    /**
-     * @return AbstractSettings
-     */
     protected function getDefaultSettings(): AbstractSettings
     {
         return Saml::getInstance()->getSettings();
     }
 
     /**
-     * @inheritdoc
+     * `/sso/login/{uid}` for an IdP: where it posts its Responses (the ACS).
      */
-    public function getLoginRequestPath()
+    public function getLoginPath(): string
     {
-        if ($this->providerType !== Settings::IDP) {
-            return null;
-        }
-        return UrlHelper::buildEndpointUrl(
-            Saml::getInstance()->getSettings(),
-            UrlHelper::LOGIN_REQUEST_ENDPOINT,
-            $this,
-            false
-        );
+        return UrlHelper::buildEndpointUrl($this->getDefaultSettings(), UrlHelper::LOGIN_ENDPOINT, $this, false);
     }
 
     /**
-     * @inheritdoc
+     * `/sso/logout/{uid}` for an IdP: its single logout endpoint here.
      */
-    public function getLogoutRequestPath()
+    public function getLogoutPath(): string
     {
-        if ($this->providerType !== Settings::IDP) {
-            return null;
-        }
-        return UrlHelper::buildEndpointUrl(
-            Saml::getInstance()->getSettings(),
-            UrlHelper::LOGOUT_REQUEST_ENDPOINT,
-            $this,
-            false
-        );
-    }
-    /**
-     * @inheritdoc
-     */
-    public function getLoginPath()
-    {
-        if ($this->providerType !== Settings::IDP) {
-            return null;
-        }
-        return UrlHelper::buildEndpointUrl(
-            Saml::getInstance()->getSettings(),
-            UrlHelper::LOGIN_ENDPOINT,
-            $this,
-            false
-        );
-    }
-
-    /**
-     * @inheritdoc
-     */
-    public function getLogoutPath()
-    {
-        if ($this->providerType !== Settings::IDP) {
-            return null;
-        }
-        return UrlHelper::buildEndpointUrl(
-            Saml::getInstance()->getSettings(),
-            UrlHelper::LOGOUT_ENDPOINT,
-            $this,
-            false
-        );
+        return UrlHelper::buildEndpointUrl($this->getDefaultSettings(), UrlHelper::LOGOUT_ENDPOINT, $this, false);
     }
 }

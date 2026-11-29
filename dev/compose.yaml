@@ -3,7 +3,7 @@ name: saml-sp-sandbox
 
 services:
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: craft
@@ -24,24 +24,13 @@ services:
     environment:
       SANDBOX_URL: "http://localhost:${SANDBOX_PORT:-8080}"
       LOCAL_DEPS: "${LOCAL_DEPS:-0}"
-      CRAFT_DB_DRIVER: mysql
-      CRAFT_DB_SERVER: db
-      CRAFT_DB_PORT: "3306"
-      CRAFT_DB_DATABASE: craft
-      CRAFT_DB_USER: root
-      CRAFT_DB_PASSWORD: root
-      CRAFT_ENVIRONMENT: dev
-      CRAFT_DEV_MODE: "true"
-      CRAFT_ALLOW_ADMIN_CHANGES: "true"
-      CRAFT_SECURITY_KEY: sandbox-not-a-secret-key
-      PRIMARY_SITE_URL: "http://localhost:${SANDBOX_PORT:-8080}"
     volumes:
       # This saml-sp checkout, installed as a symlinked path package
       - ..:/plugins/saml-sp:ro
       # Sibling saml-core/keychain checkouts, used only with LOCAL_DEPS=1
       - ${SIBLINGS_DIR:-../..}:/siblings:ro
       - ./sandbox:/sandbox:ro
-      - ./templates:/sandbox-templates:ro
+      - ./templates:/sandbox-templates:ro   # copied to resources/views
       - ./.runtime:/runtime
       - composer-cache:/root/.composer/cache   # cache only; no Craft state
 

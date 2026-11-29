@@ -1,110 +1,50 @@
 <?php
-/**
- * Created by PhpStorm.
- * User: dsmrt
- * Date: 1/11/18
- * Time: 8:30 PM
- */
+
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\services;
 
-use craft\base\Component;
-use craft\elements\User;
-use flipbox\saml\sp\events\UserLogin;
+use CraftCms\Cms\User\Elements\User;
+use flipbox\saml\core\services\PluginService;
+use flipbox\saml\sp\events\UserTransformed;
+use flipbox\saml\sp\events\UserTransforming;
 use flipbox\saml\sp\models\Settings;
 use flipbox\saml\sp\records\ProviderIdentityRecord;
 use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\Saml;
 use flipbox\saml\sp\services\login\AssertionTrait;
 use SAML2\Response as SamlResponse;
-use yii\base\UserException;
 
-/**
- * Class Consumer
- * @package flipbox\saml\sp\services\login
- */
-class Login extends Component
+class Login extends PluginService
 {
     use AssertionTrait;
 
-    public const EVENT_BEFORE_RESPONSE_TO_USER = 'eventBeforeResponseToUser';
-    public const EVENT_AFTER_RESPONSE_TO_USER = 'eventAfterResponseToUser';
-
     /**
-     * @param User $user
-     * @param SamlResponse $response
-     * @param ProviderRecord $idp
-     * @param ProviderRecord $sp
-     * @param Settings $settings
-     * @return User
-     * @throws UserException
-     * @throws \Throwable
-     * @throws \craft\errors\ElementNotFoundException
-     * @throws \yii\base\Exception
+     * Applies the (validated) Response to the user and saves them.
      */
-    public function transformToUser(
-        User $user,
-        SamlResponse $response,
-        ProviderRecord $idp,
-        ProviderRecord $sp,
-        Settings $settings,
-    ) {
-        /**
-         * Before user transformation
-         */
-        $event = new UserLogin();
-        $event->response = $response;
-        $event->user = $user;
+    public function transformToUser(User $user, SamlResponse $response, ProviderRecord $idp, ProviderRecord $sp, Settings $settings): User
+    {
+        event(new UserTransforming($user, $response));
 
-        $this->trigger(
-            static::EVENT_BEFORE_RESPONSE_TO_USER,
-            $event
-        );
+        Saml::getInstance()->getUser()->sync($user, $response, $idp, $sp, $settings);
 
-        // Sync
-        Saml::getInstance()->getUser()->sync(
-            $user,
-            $response,
-            $idp,
-            $sp,
-            $settings
-        );
-
-        /**
-         * After user save
-         */
-        $event = new UserLogin();
-        $event->response = $response;
-        $event->user = $user;
-
-        $this->trigger(
-            static::EVENT_AFTER_RESPONSE_TO_USER,
-            $event
-        );
+        event(new UserTransformed($user, $response));
 
         return $user;
     }
 
     /**
-     * @param ProviderIdentityRecord $identityRecord
-     * @throws UserException
-     * @throws \Throwable
+     * Records the login on the identity, then logs its user in. Nobody is logged in if the user may not log in or
+     * the identity can't be saved.
      */
-    public function byIdentity(ProviderIdentityRecord $identityRecord)
+    public function byIdentity(ProviderIdentityRecord $identityRecord): void
     {
-        /**
-         * Log user in
-         */
-        if (!Saml::getInstance()->getUser()->login($identityRecord)) {
-            throw new UserException("Unknown error while logging in.");
-        }
-        /**
-         * User's successfully logged in so we can now set the lastLogin for the
-         * provider identity and save it to the db.
-         */
-        $identityRecord->lastLoginDate = new \DateTime();
-        if (!Saml::getInstance()->getProviderIdentity()->save($identityRecord)) {
-            throw new UserException("Error while saving identity.");
-        }
+        $users = Saml::getInstance()->getUser();
+        $users->ensureCanLogin($identityRecord);
+
+        $identityRecord->lastLoginDate = now();
+        Saml::getInstance()->getProviderIdentity()->save($identityRecord);
+
+        $users->login($identityRecord);
     }
 }

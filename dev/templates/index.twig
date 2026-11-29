@@ -1,6 +1,6 @@
 {# saml-sp sandbox home page (dev/templates). Not part of the plugin. #}
-{% set saml = craft.app.plugins.getPlugin('saml-sp') %}
-{% set idp = saml.getProvider().find({ providerType: 'idp', enabled: true }).one() %}
+{# saml and samlIdp come from dev/sandbox/SandboxServiceProvider.php #}
+{% set idp = samlIdp %}
 {% set user = currentUser %}
 <!doctype html>
 <html lang="en">

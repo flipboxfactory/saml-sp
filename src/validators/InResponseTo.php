@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace flipbox\saml\sp\validators;
 
 use flipbox\saml\sp\Saml;
+use Illuminate\Support\Facades\Cache;
 use SAML2\Response as SamlResponse;
 use SAML2\XML\saml\SubjectConfirmation;
 
@@ -36,19 +39,14 @@ class InResponseTo
 
     public function __construct(
         private bool $allowUnsolicited = true,
-    ) {
-    }
+    ) {}
 
     /**
      * Record an AuthnRequest sent to an IdP so its Response can be matched.
      */
     public static function remember(string $requestId): void
     {
-        \Craft::$app->getCache()->set(
-            static::cacheKey($requestId),
-            Saml::getInstance()->getSession()->getId(),
-            static::TTL
-        );
+        Cache::put(self::cacheKey($requestId), Saml::getInstance()->getSession()->getId(), static::TTL);
     }
 
     /**
@@ -77,7 +75,7 @@ class InResponseTo
      */
     public function finish(): array
     {
-        if (!$this->solicited && !$this->allowUnsolicited) {
+        if (! $this->solicited && ! $this->allowUnsolicited) {
             return ['Unsolicited (IdP-initiated) responses are not allowed; the Response has no InResponseTo.'];
         }
 
@@ -97,12 +95,13 @@ class InResponseTo
 
         if (in_array($inResponseTo, $this->accepted, true) || $this->consume($inResponseTo)) {
             $this->accepted[] = $inResponseTo;
+
             return [];
         }
 
         return [
             sprintf(
-                'The %s InResponseTo does not match an outstanding AuthnRequest from this browser; ' .
+                'The %s InResponseTo does not match an outstanding AuthnRequest from this browser; '.
                 'it is unknown, expired or already used.',
                 $element
             ),
@@ -114,17 +113,15 @@ class InResponseTo
      */
     private function consume(string $requestId): bool
     {
-        $cache = \Craft::$app->getCache();
-        $key = static::cacheKey($requestId);
-        $sessionId = $cache->get($key);
-        if ($sessionId === false) {
+        // One use only: pull() removes it
+        $sessionId = Cache::pull(self::cacheKey($requestId));
+        if (! is_string($sessionId)) {
             return false;
         }
-        $cache->delete($key);
 
-        // The session cookie is often absent on the IdP's cross-site POST; only compare when it's there.
-        $session = \Craft::$app->getSession();
-        if ($session->getHasSessionId() && !hash_equals((string)$sessionId, Saml::getInstance()->getSession()->getId())) {
+        // A browser that sends its session cookie must be the one that started the login. The IdP's cross-site
+        // POST often arrives without it (SameSite), so a request without one is accepted on the one-time ID alone.
+        if (request()->hasCookie((string) config('session.cookie')) && ! hash_equals($sessionId, Saml::getInstance()->getSession()->getId())) {
             return false;
         }
 
@@ -133,6 +130,6 @@ class InResponseTo
 
     private static function cacheKey(string $requestId): string
     {
-        return static::CACHE_KEY_PREFIX . hash('sha256', $requestId);
+        return static::CACHE_KEY_PREFIX.hash('sha256', $requestId);
     }
 }
