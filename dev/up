@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start a fresh, throwaway saml-sp sandbox: Craft 5 + saml-sp (this working copy) + saml-tool as the IdP.
+# Start a fresh, throwaway saml-sp sandbox: Craft 6 + saml-sp (this working copy) + saml-tool as the IdP.
 # Every run starts from scratch; dev/down destroys everything. See dev/README.md.
 set -euo pipefail
 
@@ -29,6 +29,7 @@ echo "→ Generating saml-tool IdP metadata"
 
 echo "→ Building and starting containers (first run takes a few minutes)"
 docker compose -f "$DIR/compose.yaml" up -d --build
+echo "  Site will be at http://localhost:$SANDBOX_PORT once setup finishes (SANDBOX_PORT to change)"
 
 echo "→ Installing Craft + saml-sp"
 for _ in $(seq 1 180); do
@@ -56,9 +57,11 @@ cat <<INFO
     dev/idp-login
 
   SP-initiated login:
-    (cd $SAML_TOOL_DIR && bun run receiver)      # IdP endpoint on $IDP_URL
+    (cd $SAML_TOOL_DIR && SAML_RESPONSE_CONFIG=$RUNTIME/saml-tool.config.ts bun run receiver)
     open http://localhost:$SANDBOX_PORT and click "SP-initiated login"
-    dev/idp-login --in-response-to <ID> -r <RelayState>   # values shown by the receiver
+    answer from the receiver page, or: dev/idp-login --in-response-to <ID> -r <RelayState>
+
+  saml-tool config (IdP, user, attributes, groups): $RUNTIME/saml-tool.config.ts
 
   Tear down:  dev/down
 INFO
