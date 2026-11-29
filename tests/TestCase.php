@@ -34,6 +34,39 @@ abstract class TestCase extends PluginTestCase
     }
 
     /**
+     * Installs the plugins once, with Craft, instead of in every test (InstallsPlugin's default).
+     *
+     * Their install migrations create tables, and on MySQL DDL implicitly commits the transaction each test runs in.
+     * LazilyRefreshDatabase then finds no transaction to roll back and rebuilds the whole database before the next
+     * test, which made the MySQL suite ~30x slower than Postgres or SQLite.
+     */
+    #[Override]
+    protected function migrateDatabases(): void
+    {
+        parent::migrateDatabases();
+
+        $this->composerInstallPlugin();
+        $this->installAndEnablePlugin();
+    }
+
+    #[Override]
+    public function setupInstallsPlugin(): void
+    {
+        $this->composerInstallPlugin();
+
+        // Runs the (lazy) migration above on the first test, then starts the test's transaction
+        if (! $this->app->get(Plugins::class)->isPluginInstalled('saml-sp')) {
+            $this->installAndEnablePlugin();
+        }
+
+        $this->app->get(Plugins::class)->loadPlugins();
+
+        $routes = $this->app->get('router')->getRoutes();
+        $routes->refreshNameLookups();
+        $routes->refreshActionLookups();
+    }
+
+    /**
      * Registers KeyChain (which SAML SP installs) alongside the plugin under test.
      */
     #[Override]
