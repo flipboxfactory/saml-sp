@@ -54,6 +54,19 @@
         "allow-plugins": {
             "yiisoft/yii2-composer": true,
             "craftcms/plugin-installer": true
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-z2rb-kv94-fmmm": "robrichards/xmlseclibs 3.x GHSA-m5mw-mr39-66vp: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-6tmd-gxtt-h199": "robrichards/xmlseclibs 3.x GHSA-w5f2-cpgp-pg76: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-b8d5-f8d4-sfzq": "robrichards/xmlseclibs 3.x GHSA-7mf5-fjj8-mvjc: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-s8y7-2chw-1rg9": "robrichards/xmlseclibs 3.x GHSA-7h47-29x2-r2gc: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-qm13-mzrz-mrcy": "robrichards/xmlseclibs 3.x GHSA-39hg-wfcm-v4wv: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-3ppy-xmkz-gb4w": "robrichards/xmlseclibs 3.x GHSA-7hf8-fh6v-wmm6: assessed, see flipboxfactory/saml-idp#77",
+                    "PKSA-jw3d-1qpm-mz68": "robrichards/xmlseclibs 3.x GHSA-9wcx-p7hr-f935: assessed, see flipboxfactory/saml-idp#77"
+                }
+            }
         }
     },
     "support": {
