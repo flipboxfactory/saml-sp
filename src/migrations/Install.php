@@ -20,9 +20,9 @@ class Install extends AbstractInstall
         parent::createTables();
 
         $this->createTable(ConsumedAssertionRecord::tableName(), [
-            'assertionId' => $this->string(),
-            'expires' => $this->bigInteger(),
-            'PRIMARY KEY([[assertionId]])',
+            'replayKey' => $this->char(64),
+            'expires' => $this->bigInteger()->notNull(),
+            'PRIMARY KEY([[replayKey]])',
         ]);
     }
 

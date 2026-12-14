@@ -48,6 +48,9 @@ share with the IdP. Provider Entity IDs can be modified on the edit page of the 
 `allowIdpInitiatedLogin` (default `true`) accepts logins started at the IdP, such as an app tile on
 the IdP's dashboard. These Responses have no `InResponseTo`.
 
+Each SAML assertion can only be used once, even after logout or in a different browser.
+Your IdP must set `NotOnOrAfter` on either `Conditions` or `SubjectConfirmationData`.
+
 A Response that does have `InResponseTo` must answer an AuthnRequest this site sent within the last hour, and
 it can only be used once. If every login starts from your site, turn IdP-initiated login off:
 

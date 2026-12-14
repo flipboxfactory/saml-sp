@@ -132,7 +132,7 @@ class Saml extends AbstractPlugin
 
         // Clean up expired assertions whenever Craft GC runs
         Event::on(Gc::class, Gc::EVENT_RUN, static function() {
-            ConsumedAssertionRecord::deleteAll(['or', ['expires' => null], ['<=', 'expires', time()]]);
+            ConsumedAssertionRecord::deleteAll(['<=', 'expires', time()]);
         });
     }
 

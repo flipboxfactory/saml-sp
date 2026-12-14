@@ -49,6 +49,7 @@ class Assertion
         AbstractProvider $serviceProvider,
         bool $requireSignature = true,
         ?InResponseTo $inResponseTo = null,
+        ?Replay $replay = null,
     ) {
         $this->identityProvider = $identityProvider;
         $this->serviceProvider = $serviceProvider;
@@ -56,13 +57,13 @@ class Assertion
         $this->requireSignature = $requireSignature;
         $this->inResponseTo = $inResponseTo ?? new InResponseTo();
 
-        $this->addValidators();
+        $this->addValidators($replay ?? new Replay($identityProvider->getEntityId()));
     }
 
     /**
      * @throws \Exception
      */
-    private function addValidators()
+    private function addValidators(Replay $replay)
     {
         $this->validators = [
             new ConstraintValidator\NotBefore(),
@@ -91,7 +92,7 @@ class Assertion
             throw new \Exception("Assertion must be signed");
         }
 
-        $this->validators[] = new Replay();
+        $this->validators[] = $replay;
     }
 
     /**

@@ -1,5 +1,10 @@
 # Release Notes for SAML SP
 
+## Unreleased
+
+### Fixed
+- SAML assertions can only be used once and must include an expiry time.
+
 ## 5.2.10 - 2026-11-20
 
 ### Fixed

@@ -93,12 +93,12 @@ class Response
             $responseResult->addError($error);
         }
 
-        $this->validateAssertions($response, $responseResult);
+        $replay = $this->validateAssertions($response, $responseResult);
 
         foreach ($this->inResponseTo->finish() as $error) {
             $responseResult->addError($error);
         }
-
+        $replay->consume($responseResult);
 
         return $responseResult;
     }
@@ -107,22 +107,25 @@ class Response
      * @param SamlResponse $response
      * @param ResponseResult $responseResult
      */
-    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
+    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult): Replay
     {
-        $assertionResult = null;
+        $replay = new Replay((string)$this->identityProvider->getEntityId());
         foreach ($response->getAssertions() as $assertion) {
             $validator = new Assertion(
                 $response,
                 $this->identityProvider,
                 $this->serviceProvider,
                 $this->requireAssertionsToBeSigned,
-                $this->inResponseTo
+                $this->inResponseTo,
+                $replay
             );
 
             $assertionResult = $validator->validate($assertion);
 
             $this->addErrorsToResult($responseResult, $assertionResult);
         }
+
+        return $replay;
     }
 
     /**
