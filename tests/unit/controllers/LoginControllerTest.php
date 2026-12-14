@@ -5,9 +5,12 @@ namespace flipbox\saml\sp\tests\unit\controllers;
 use Codeception\Scenario;
 use Codeception\Test\Unit;
 use craft\elements\User;
+use craft\helpers\Db;
+use craft\services\Gc;
 use flipbox\keychain\KeyChain;
 use flipbox\saml\sp\controllers\LoginController;
 use flipbox\saml\sp\events\RelayState;
+use flipbox\saml\sp\records\ConsumedAssertionRecord;
 use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\Saml;
 use SAML2\Constants;
@@ -452,6 +455,31 @@ class LoginControllerTest extends Unit
         $this->controller()->actionIndex();
 
         $this->assertLoggedInAs($this->responses->getEmail());
+    }
+
+    public function testUnsolicitedResponseCannotBeReusedAfterLogout(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp));
+        $this->controller()->actionIndex();
+        \Craft::$app->getUser()->logout(false);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion already used');
+
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp));
+        $this->controller()->actionIndex();
+        $this->assertLoggedInAs($this->responses->getEmail());
+    }
+
+    public function testEncryptedAssertionCannotBeReusedInAnotherSession(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp, true));
+        $this->controller()->actionIndex();
+        \Craft::$app->getUser()->logout(false);
+        \Craft::$app->getSession()->regenerateID(true);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion already used');
     }
 
     public function testUnsolicitedResponseIsRejectedWhenIdpInitiatedLoginIsDisabled(): void

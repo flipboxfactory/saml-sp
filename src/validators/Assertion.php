@@ -90,6 +90,8 @@ class Assertion
         } elseif ($this->requireSignature) {
             throw new \Exception("Assertion must be signed");
         }
+
+        $this->validators[] = new Replay();
     }
 
     /**

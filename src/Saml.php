@@ -17,12 +17,14 @@ use craft\events\LoginFailureEvent;
 use craft\events\RegisterComponentTypesEvent;
 use craft\events\RegisterUrlRulesEvent;
 use craft\services\Fields;
+use craft\services\Gc;
 use craft\web\UrlManager;
 use flipbox\saml\core\AbstractPlugin;
 use flipbox\saml\core\containers\Saml2Container;
 use flipbox\saml\core\services\Session;
 use flipbox\saml\sp\fields\ExternalIdentity;
 use flipbox\saml\sp\models\Settings;
+use flipbox\saml\sp\records\ConsumedAssertionRecord;
 use flipbox\saml\sp\records\ProviderIdentityRecord;
 use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\services\Login;
@@ -74,7 +76,6 @@ class Saml extends AbstractPlugin
      */
     protected function initEvents(): void
     {
-
         /**
           * CP routes
           */
@@ -127,6 +128,11 @@ class Saml extends AbstractPlugin
                     'requireSsoLogin' => (bool)$settings->requireSsoLogin,
                 ]
             );
+        });
+
+        // Clean up expired assertions whenever Craft GC runs
+        Event::on(Gc::class, Gc::EVENT_RUN, static function() {
+            ConsumedAssertionRecord::deleteAll(['or', ['expires' => null], ['<=', 'expires', time()]]);
         });
     }
 
