@@ -1,7 +1,7 @@
 {
     "name": "flipboxfactory/saml-sp",
     "description": "SAML Service Provider",
-    "version": "5.2.10",
+    "version": "5.3.0",
     "type": "craft-plugin",
     "license": "proprietary",
     "keywords": [
@@ -80,7 +80,7 @@
     },
     "extra": {
         "name": "SAML Service Provider",
-        "version": "5.2.10",
+        "version": "5.3.0",
         "schemaVersion": "2.2.0",
         "handle": "saml-sp",
         "class": "flipbox\\saml\\sp\\Saml",

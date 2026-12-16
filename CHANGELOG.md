@@ -1,6 +1,6 @@
 # Release Notes for SAML SP
 
-## Unreleased
+## 5.3.0 - 2026-12-16
 
 ### Added
 - Assertion replay protection: each SAML assertion can only be used once, even after logout or in another browser. Used assertions are kept in a new `saml_sp_consumed_assertions` table until they expire, and Craft's garbage collection removes them after that. See [Settings](https://saml-sp.flipboxfactory.com/configure/settings.html#single-use-assertions).
