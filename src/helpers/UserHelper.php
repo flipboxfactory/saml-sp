@@ -1,34 +1,25 @@
 <?php
 
-/**
- * @copyright  Copyright (c) Flipbox Digital Limited
- */
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\helpers;
 
-use craft\elements\User as UserElement;
+use CraftCms\Cms\Support\Facades\Users;
+use CraftCms\Cms\User\Elements\User;
 
-/**
- * Class UserHelper
- *
- * @package flipbox\saml\sp\helpers
- */
 class UserHelper
 {
     /**
-     * Re-enables a disabled, archived, suspended, pending or inactive user. It deliberately doesn't
-     * clear a password lockout on an otherwise active user; login is refused until the lockout ends.
-     *
-     * @param UserElement $user
-     * @throws \Throwable
+     * Re-enables a user that the IdP vouched for (`enableUsers` setting): unsuspends, enables, unarchives and
+     * activates them.
      */
-    public static function enableUser(UserElement $user)
+    public static function enableUser(User $user): void
     {
         if (static::isUserSuspended($user)) {
-            \Craft::$app->getUsers()->unsuspendUser($user);
+            Users::unsuspendUser($user);
         }
 
-        if (!$user->enabled) {
+        if (! $user->enabled) {
             $user->enabled = true;
         }
 
@@ -36,57 +27,33 @@ class UserHelper
             $user->archived = false;
         }
 
-        if (!static::isUserActive($user)) {
-            \Craft::$app->getUsers()->activateUser($user);
+        if (! static::isUserActive($user)) {
+            Users::activateUser($user);
         }
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool
-     */
-    public static function isUserPending(UserElement $user)
+    public static function isUserPending(User $user): bool
     {
-        return false === static::isUserActive($user) &&
-            $user->getStatus() === UserElement::STATUS_PENDING;
+        return $user->getStatus() === User::STATUS_PENDING;
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool
-     */
-    public static function isUserArchived(UserElement $user)
+    public static function isUserArchived(User $user): bool
     {
-        return false === static::isUserActive($user) &&
-            $user->getStatus() === UserElement::STATUS_ARCHIVED;
+        return (bool) $user->archived;
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool
-     */
-    public static function isUserLocked(UserElement $user)
+    public static function isUserLocked(User $user): bool
     {
-        // Craft 5 tracks lockouts with a flag, not a status: getStatus() never returns STATUS_LOCKED
-        return $user->locked;
+        return (bool) $user->locked;
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool
-     */
-    public static function isUserSuspended(UserElement $user)
+    public static function isUserSuspended(User $user): bool
     {
-        return false === static::isUserActive($user) &&
-            $user->getStatus() === UserElement::STATUS_SUSPENDED;
+        return $user->getStatus() === User::STATUS_SUSPENDED;
     }
 
-    /**
-     * @param UserElement $user
-     * @return bool
-     */
-    public static function isUserActive(UserElement $user)
+    public static function isUserActive(User $user): bool
     {
-        return $user->getStatus() === UserElement::STATUS_ACTIVE;
+        return $user->getStatus() === User::STATUS_ACTIVE;
     }
 }

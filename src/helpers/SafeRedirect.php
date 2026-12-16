@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace flipbox\saml\sp\helpers;
 
+use CraftCms\Cms\Support\Facades\Sites;
 use flipbox\saml\sp\Saml;
 
 /**
@@ -35,7 +38,7 @@ class SafeRedirect
         $parts = parse_url($url);
         if (
             $parts === false
-            || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
             || empty($parts['host'])
             || isset($parts['user'])
             || isset($parts['pass'])
@@ -53,19 +56,20 @@ class SafeRedirect
     {
         $hosts = [];
 
-        $requestHost = \Craft::$app->getRequest()->getHostName();
+        $requestHost = request()->getHost();
         if ($requestHost) {
             $hosts[] = strtolower($requestHost);
         }
 
-        foreach (\Craft::$app->getSites()->getAllSites(true) as $site) {
+        foreach (Sites::getAllSites(true) as $site) {
             $host = $site->getBaseUrl() ? parse_url($site->getBaseUrl(), PHP_URL_HOST) : null;
             if ($host) {
                 $hosts[] = strtolower($host);
             }
         }
 
-        foreach ((array)Saml::getInstance()->getSettings()->allowedRedirectHosts as $host) {
+        foreach ((array) Saml::getInstance()->getSettings()->allowedRedirectHosts as $host) {
+            // @phpstan-ignore function.alreadyNarrowedType (config files can set anything)
             if (is_string($host) && trim($host) !== '') {
                 $hosts[] = strtolower(trim($host));
             }
