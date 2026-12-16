@@ -5,6 +5,7 @@ namespace flipbox\saml\sp\tests\unit\coverage\validators;
 use Codeception\Test\Unit;
 use flipbox\saml\sp\validators\Assertion as AssertionValidator;
 use flipbox\saml\sp\validators\InResponseTo;
+use flipbox\saml\sp\validators\Replay;
 use SAML2\Constants;
 use SAML2\EncryptedAssertion;
 
@@ -98,6 +99,51 @@ class AssertionValidatorTest extends Unit
         $result = (new AssertionValidator($response, $idp, $sp, false))->validate($response->getAssertions()[0]);
 
         $this->assertSame([], $result->getErrors());
+    }
+
+    public function testStandaloneValidatorRejectsAReusedAssertion(): void
+    {
+        $idp = $this->idp();
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+
+        $first = (new AssertionValidator($response, $idp, $sp))->validate($response->getAssertions()[0]);
+        $second = (new AssertionValidator($response, $idp, $sp))->validate($response->getAssertions()[0]);
+
+        $this->assertSame([], $first->getErrors());
+        $this->assertSame(['SAML assertion already used.'], $second->getErrors());
+    }
+
+    public function testStandaloneValidatorLogsADeprecationWarning(): void
+    {
+        $idp = $this->idp();
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+
+        new AssertionValidator($response, $idp, $sp);
+
+        $this->assertNotEmpty(array_filter(
+            \Craft::$app->getDeprecator()->getRequestLogs(),
+            fn($log) => str_contains($log->message, 'Pass a `flipbox\\saml\\sp\\validators\\Replay`')
+        ));
+    }
+
+    public function testSharedReplayIsLeftForTheCallerToConsume(): void
+    {
+        $idp = $this->idp();
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+        $logs = count(\Craft::$app->getDeprecator()->getRequestLogs());
+        $replay = new Replay((string)$idp->getEntityId());
+
+        $first = (new AssertionValidator($response, $idp, $sp, true, null, $replay))->validate($response->getAssertions()[0]);
+        $second = (new AssertionValidator($response, $idp, $sp, true, null, new Replay((string)$idp->getEntityId())))
+            ->validate($response->getAssertions()[0]);
+
+        // Nothing is recorded until the caller consumes the shared Replay
+        $this->assertSame([], $first->getErrors());
+        $this->assertSame([], $second->getErrors());
+        $this->assertCount($logs, \Craft::$app->getDeprecator()->getRequestLogs());
     }
 
     private function errorsAfter(callable $mutate): array

@@ -59,14 +59,20 @@ class Replay implements AssertionConstraintValidator
         return $expires;
     }
 
-    public function consume(ResponseResult $result): void
+    /**
+     * Records the validated assertions as used, or adds an error if one already was. Call it once the whole
+     * Response is valid.
+     */
+    public function consume(Result|ResponseResult $result): void
     {
-        if (!$result->isValid() || !$this->rows) {
+        $rows = $this->rows;
+        $this->rows = [];
+        if (!$result->isValid() || !$rows) {
             return;
         }
 
         try {
-            Db::batchInsert(ConsumedAssertionRecord::tableName(), ['replayKey', 'expires'], $this->rows);
+            Db::batchInsert(ConsumedAssertionRecord::tableName(), ['replayKey', 'expires'], $rows);
         } catch (IntegrityException) {
             $result->addError('SAML assertion already used.');
         }

@@ -7,6 +7,7 @@
 
 ### Changed
 - Assertions must have an expiry: `NotOnOrAfter` on `Conditions`, or on every `SubjectConfirmationData`. Logins from an IdP that sends neither now fail with "SAML assertion requires NotOnOrAfter". Check your IdP's assertions before upgrading. See [Settings](https://saml-sp.flipboxfactory.com/configure/settings.html#single-use-assertions).
+- `flipbox\saml\sp\validators\Assertion` takes an optional `Replay`. `Response` shares one and consumes it once the whole Response is valid. Code that uses `Assertion` without one gets a deprecation warning, and each valid assertion is consumed as soon as it validates.
 
 ## 5.2.10 - 2026-11-20
 
