@@ -44,12 +44,14 @@ Like the system wide Entity ID, there can be multiple providers, possibly one pe
 different configurations. These providers are saved in the database and must be static due to the configuration data 
 share with the IdP. Provider Entity IDs can be modified on the edit page of the provider in the plugin control panel.
 
+## Single-use Assertions
+Each SAML assertion can only be used once, even after logout or in a different browser. The plugin
+remembers it until it expires, so the IdP must set an expiry: `NotOnOrAfter` on `Conditions`, or on
+every `SubjectConfirmationData`. Assertions without one are rejected with "SAML assertion requires NotOnOrAfter".
+
 ## IdP-initiated Login
 `allowIdpInitiatedLogin` (default `true`) accepts logins started at the IdP, such as an app tile on
 the IdP's dashboard. These Responses have no `InResponseTo`.
-
-Each SAML assertion can only be used once, even after logout or in a different browser.
-Your IdP must set `NotOnOrAfter` on either `Conditions` or `SubjectConfirmationData`.
 
 A Response that does have `InResponseTo` must answer an AuthnRequest this site sent within the last hour, and
 it can only be used once. If every login starts from your site, turn IdP-initiated login off:

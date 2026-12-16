@@ -483,6 +483,36 @@ class LoginControllerTest extends Unit
         $this->assertRejected(\Exception::class, 'SAML assertion already used');
     }
 
+    public function testAssertionWithoutAnyExpiryIsRejected(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $response = $this->responses->createSuccessfulResponse($idp, $sp);
+        $assertion = $response->getAssertions()[0];
+        $assertion->setNotOnOrAfter(null);
+        foreach ($assertion->getSubjectConfirmation() as $confirmation) {
+            $confirmation->getSubjectConfirmationData()->setNotOnOrAfter(null);
+        }
+        $this->postResponse($response);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion requires NotOnOrAfter');
+    }
+
+    public function testAssertionWithAConfirmationWithoutExpiryIsRejected(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $response = $this->responses->createSuccessfulResponse($idp, $sp);
+        $assertion = $response->getAssertions()[0];
+        $assertion->setNotOnOrAfter(null);
+        $confirmations = $assertion->getSubjectConfirmation();
+        $unbounded = clone $confirmations[0];
+        $unbounded->setSubjectConfirmationData(clone $confirmations[0]->getSubjectConfirmationData());
+        $unbounded->getSubjectConfirmationData()->setNotOnOrAfter(null);
+        $assertion->setSubjectConfirmation([$confirmations[0], $unbounded]);
+        $this->postResponse($response);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion requires NotOnOrAfter');
+    }
+
     public function testEncryptedAssertionCannotBeReusedInAnotherSession(): void
     {
         [$idp, $sp] = $this->saveProviders();

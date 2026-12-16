@@ -25,22 +25,38 @@ class Replay implements AssertionConstraintValidator
             return;
         }
 
-        $expires = $assertion->getNotOnOrAfter();
+        $expires = $this->expiry($assertion);
         if ($expires === null) {
-            foreach ($assertion->getSubjectConfirmation() as $confirmation) {
-                $candidate = $confirmation->getSubjectConfirmationData()?->getNotOnOrAfter();
-                if ($candidate !== null && ($expires === null || $candidate > $expires)) {
-                    $expires = $candidate;
-                }
-            }
-        }
-
-        if ($expires === null) {
-            $result->addError('SAML assertion requires NotOnOrAfter on Conditions or SubjectConfirmationData.');
+            $result->addError('SAML assertion requires NotOnOrAfter on Conditions or on every SubjectConfirmationData.');
             return;
         }
 
         $this->rows[] = [hash('sha256', $this->issuer . "\0" . $assertion->getId()), $expires + 60];
+    }
+
+    /**
+     * When the assertion stops being accepted, or null if that can't be bounded.
+     *
+     * The replay row must outlive the assertion. A SubjectConfirmationData without NotOnOrAfter puts no time
+     * limit on its confirmation, so without a Conditions NotOnOrAfter every confirmation needs one, and the
+     * row is kept until the latest of them.
+     */
+    private function expiry(Assertion $assertion): ?int
+    {
+        $expires = $assertion->getNotOnOrAfter();
+        if ($expires !== null) {
+            return $expires;
+        }
+
+        foreach ($assertion->getSubjectConfirmation() as $confirmation) {
+            $candidate = $confirmation->getSubjectConfirmationData()?->getNotOnOrAfter();
+            if ($candidate === null) {
+                return null;
+            }
+            $expires = max($expires ?? $candidate, $candidate);
+        }
+
+        return $expires;
     }
 
     public function consume(ResponseResult $result): void
