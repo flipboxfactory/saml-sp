@@ -1,5 +1,6 @@
 <?php
 
+declare(strict_types=1);
 
 namespace flipbox\saml\sp\validators;
 
@@ -27,44 +28,44 @@ class Response
      * @var bool
      */
     private $requireResponseToBeSigned = true;
+
     /**
      * @var bool
      */
     private $requireAssertionsToBeSigned = true;
 
     /**
-     * @var array
+     * @var array<IsSuccessful|DestinationMatches|SignedElement>
      */
-    private $validators = [];
+    private array $validators = [];
 
     private InResponseTo $inResponseTo;
 
     /**
      * Response constructor.
-     * @param AbstractProvider $identityProvider
-     * @param AbstractProvider $serviceProvider
-     * @param InResponseTo|null $inResponseTo defaults to allowing unsolicited responses, like the plugin setting
+     *
+     * @param  InResponseTo|null  $inResponseTo  defaults to allowing unsolicited responses, like the plugin setting
      */
     public function __construct(
         AbstractProvider $identityProvider,
         AbstractProvider $serviceProvider,
-        $requireResponseToBeSigned = true,
-        $requireAssertionsToBeSigned = true,
+        bool $requireResponseToBeSigned = true,
+        bool $requireAssertionsToBeSigned = true,
         ?InResponseTo $inResponseTo = null,
     ) {
         $this->identityProvider = $identityProvider;
         $this->serviceProvider = $serviceProvider;
         $this->requireResponseToBeSigned = $requireResponseToBeSigned;
         $this->requireAssertionsToBeSigned = $requireAssertionsToBeSigned;
-        $this->inResponseTo = $inResponseTo ?? new InResponseTo();
+        $this->inResponseTo = $inResponseTo ?? new InResponseTo;
 
         $this->addValidators();
     }
 
-    private function addValidators()
+    private function addValidators(): void
     {
         $this->validators = [
-            new IsSuccessful(),
+            new IsSuccessful,
             new DestinationMatches(
                 new Destination(
                     $this->serviceProvider->firstSpAcsService()->getLocation()
@@ -73,19 +74,15 @@ class Response
 
         ];
         if ($keyStore = $this->identityProvider->signingXMLSecurityKeyStore()) {
-            $this->validators[] = new SignedElement($keyStore, $this->requireResponseToBeSigned, "Response");
+            $this->validators[] = new SignedElement($keyStore, $this->requireResponseToBeSigned, 'Response');
         } elseif ($this->requireResponseToBeSigned) {
-            throw new \Exception("Response must be signed");
+            throw new \Exception('Response must be signed');
         }
     }
 
-    /**
-     * @param $response
-     * @return ResponseResult
-     */
-    public function validate($response): ResponseResult
+    public function validate(SamlResponse $response): ResponseResult
     {
-        $responseResult = new ResponseResult();
+        $responseResult = new ResponseResult;
         foreach ($this->validators as $validator) {
             $validator->validate($response, $responseResult);
         }
@@ -99,15 +96,10 @@ class Response
             $responseResult->addError($error);
         }
 
-
         return $responseResult;
     }
 
-    /**
-     * @param SamlResponse $response
-     * @param ResponseResult $responseResult
-     */
-    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
+    protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult): void
     {
         $assertionResult = null;
         foreach ($response->getAssertions() as $assertion) {
@@ -125,11 +117,7 @@ class Response
         }
     }
 
-    /**
-     * @param ResponseResult $responseResult
-     * @param AssertionResult $assertionResult
-     */
-    private function addErrorsToResult(ResponseResult $responseResult, AssertionResult $assertionResult)
+    private function addErrorsToResult(ResponseResult $responseResult, AssertionResult $assertionResult): void
     {
         foreach ($assertionResult->getErrors() as $error) {
             $responseResult->addError($error);

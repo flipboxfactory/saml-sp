@@ -14,9 +14,14 @@ After the response is validated, the plugin finds or creates the user. It reacti
 pending users only when `enableUsers` is `true` (the default). Then it runs the same checks as Craft's built-in SSO. Login is refused if the user:
 
 - is still not active (for example `enableUsers` is `false`),
-- is locked out after too many failed password attempts (until Craft's `cooldownDuration` ends or an admin unlocks them),
 - lacks the "Access the control panel" permission on a control panel request, or
 - lacks offline access while the system is offline.
+
+A lockout from too many failed password, two-step or passkey attempts doesn't block SAML logins: it protects Craft
+credentials, which SAML doesn't use. The lockout itself stays in place for those credentials.
+
+Attribute mappings set profile data only. Mappings to properties that control access, such as `admin`, `active`,
+`pending`, `locked`, `suspended`, `archived`, `enabled` or the password fields, are ignored and logged as a warning.
 
 ## Simple Config
 If there is only one IDP in the system, you can use the following simple config which is also the default.
@@ -82,8 +87,9 @@ return [
 
 When enabled:
 
-- Craft rejects password and passkey sign-in for **every** user, admins included. That covers the control panel login page, front-end `users/login` forms, the "Your session has ended" modal, and the "Confirm your identity" (elevated session) prompt. Users see "Sign in with single sign-on (SSO)."
-- The control panel login page and those modals show only your IdP buttons. The native form stays visible if `enableCpLoginButtons` is off or no IdP providers exist. Sign-in still fails, but the page isn't blank.
+- Craft rejects password and passkey sign-in for **every** user, admins included. That covers the control panel login page, front-end `users/login` forms, the "Your session has ended" modal, and the "Confirm your identity" (elevated session) prompt. Users see Craft's "Invalid username or password" message.
+- The "Confirm your identity" prompt shows your IdP buttons. Craft 6's control panel login page doesn't show plugin login buttons yet, so link users to your IdP's login URL (`/sso/login/request/<provider UID>`, shown on the provider's page).
+- Rejected password attempts still count towards Craft's lockout, but a lockout doesn't block SAML sign-in.
 - Signing in through SAML is unaffected, and it starts a fresh elevated session.
 
 Things to know:

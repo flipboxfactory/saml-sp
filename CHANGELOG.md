@@ -1,5 +1,25 @@
 # Release Notes for SAML SP
 
+## Unreleased
+
+Craft 6 beta. Upgrade to the latest 5.x release before upgrading to Craft 6; 5.x migrations are folded into the install migration.
+
+### Changed
+- Requires Craft CMS 6 and PHP 8.5.
+- Plugin settings overrides move from `config/saml-sp.php` to `config/craft/saml-sp.php`.
+- Events are now Laravel event classes in `flipbox\saml\sp\events`, listened to with `Event::listen()`, replacing the Yii event constants:
+  - `Login::EVENT_BEFORE_RESPONSE_TO_USER` / `EVENT_AFTER_RESPONSE_TO_USER` → `UserTransforming` / `UserTransformed`
+  - `EVENT_BEFORE_USER_SAVE` → `UserSaving`
+  - `EVENT_GET_CUSTOM_USER_CRITERIA` → `UserQueryCriteria`
+  - `EVENT_BEFORE_USER_GROUP_ASSIGN` → `UserGroupAssign`
+  - `EVENT_AFTER_MESSAGE_CREATED` → `AuthnRequest`
+  - `EVENT_AFTER_RELAYSTATE_CREATION` / `EVENT_BEFORE_RELAYSTATE_REDIRECT` → `RelayStateCreated` / `RelayStateRedirecting`
+- Provider and identity records are Eloquent models.
+- A Craft lockout from failed password, two-step or passkey attempts no longer blocks SAML logins. With `requireSsoLogin` on, anyone could lock a user with a password (such as an admin) out of SSO by trying passwords.
+- IdP attribute mappings to properties that control access (`admin`, `active`, `pending`, `locked`, `suspended`, `archived`, `enabled`, password fields) are ignored and logged.
+- A Response with a missing or invalid signature is rejected with a 400 instead of a server error.
+- The identity's login is recorded before the user is logged in, so a failed save logs nobody in.
+
 ## 5.2.9 - 2026-11-19
 
 ### Fixed
