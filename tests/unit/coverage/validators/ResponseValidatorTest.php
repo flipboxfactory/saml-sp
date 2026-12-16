@@ -6,6 +6,8 @@ use Codeception\Test\Unit;
 use flipbox\saml\sp\validators\Response as ResponseValidator;
 use RobRichards\XMLSecLibs\XMLSecurityKey;
 use SAML2\Constants;
+use SAML2\Response as SamlResponse;
+use SAML2\Response\Validation\Result as ResponseResult;
 
 class ResponseValidatorTest extends Unit
 {
@@ -30,6 +32,25 @@ class ResponseValidatorTest extends Unit
 
         $this->assertSame([], $result->getErrors());
         $this->assertTrue($result->isValid());
+    }
+
+    public function testSubclassWithTheOriginalValidateAssertionsSignatureStillRejectsReplays(): void
+    {
+        $idp = $this->idp();
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+        $validator = fn() => new class($idp, $sp) extends ResponseValidator {
+            protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
+            {
+                parent::validateAssertions($response, $responseResult);
+            }
+        };
+
+        $first = $validator()->validate($response);
+        $second = $validator()->validate($response);
+
+        $this->assertSame([], $first->getErrors());
+        $this->assertSame(['SAML assertion already used.'], $second->getErrors());
     }
 
     public function testDestinationMismatchIsRejected(): void
