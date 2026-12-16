@@ -40,6 +40,11 @@ class Response
     private InResponseTo $inResponseTo;
 
     /**
+     * Shared by the assertions of the Response being validated, consumed once the whole Response is valid
+     */
+    private ?Replay $replay = null;
+
+    /**
      * Response constructor.
      * @param AbstractProvider $identityProvider
      * @param AbstractProvider $serviceProvider
@@ -93,12 +98,13 @@ class Response
             $responseResult->addError($error);
         }
 
+        $this->replay = $replay = new Replay((string)$this->identityProvider->getEntityId());
         $this->validateAssertions($response, $responseResult);
 
         foreach ($this->inResponseTo->finish() as $error) {
             $responseResult->addError($error);
         }
-
+        $replay->consume($responseResult);
 
         return $responseResult;
     }
@@ -109,14 +115,14 @@ class Response
      */
     protected function validateAssertions(SamlResponse $response, ResponseResult $responseResult)
     {
-        $assertionResult = null;
         foreach ($response->getAssertions() as $assertion) {
             $validator = new Assertion(
                 $response,
                 $this->identityProvider,
                 $this->serviceProvider,
                 $this->requireAssertionsToBeSigned,
-                $this->inResponseTo
+                $this->inResponseTo,
+                $this->replay
             );
 
             $assertionResult = $validator->validate($assertion);

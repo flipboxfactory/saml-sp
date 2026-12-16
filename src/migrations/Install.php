@@ -3,6 +3,7 @@
 namespace flipbox\saml\sp\migrations;
 
 use flipbox\saml\core\migrations\AbstractInstall;
+use flipbox\saml\sp\records\ConsumedAssertionRecord;
 use flipbox\saml\sp\records\ProviderIdentityRecord;
 use flipbox\saml\sp\records\ProviderRecord;
 use flipbox\saml\sp\Saml;
@@ -14,6 +15,23 @@ use yii\base\Module;
  */
 class Install extends AbstractInstall
 {
+    protected function createTables(): void
+    {
+        parent::createTables();
+
+        $this->createTable(ConsumedAssertionRecord::tableName(), [
+            'replayKey' => $this->char(64),
+            'expires' => $this->bigInteger()->notNull(),
+            'PRIMARY KEY([[replayKey]])',
+        ]);
+    }
+
+    public function safeDown(): bool
+    {
+        $this->dropTableIfExists(ConsumedAssertionRecord::tableName());
+        return parent::safeDown();
+    }
+
     /**
      * @inheritdoc
      */

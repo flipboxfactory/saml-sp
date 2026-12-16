@@ -36,11 +36,18 @@ class Assertion
     private InResponseTo $inResponseTo;
 
     /**
+     * Set when no Replay was passed in: validate() then consumes the assertion itself.
+     */
+    private ?Replay $ownReplay = null;
+
+    /**
      * Assertion constructor.
      * @param \SAML2\Response $response
      * @param AbstractProvider $identityProvider
      * @param AbstractProvider $serviceProvider
      * @param InResponseTo|null $inResponseTo shared with the Response validator so a request ID is consumed once
+     * @param Replay|null $replay shared with the Response validator, which consumes it once the whole Response is
+     * valid. Without one, validate() consumes each valid assertion itself and logs a deprecation warning.
      * @throws \Exception
      */
     public function __construct(
@@ -49,6 +56,7 @@ class Assertion
         AbstractProvider $serviceProvider,
         bool $requireSignature = true,
         ?InResponseTo $inResponseTo = null,
+        ?Replay $replay = null,
     ) {
         $this->identityProvider = $identityProvider;
         $this->serviceProvider = $serviceProvider;
@@ -56,13 +64,22 @@ class Assertion
         $this->requireSignature = $requireSignature;
         $this->inResponseTo = $inResponseTo ?? new InResponseTo();
 
-        $this->addValidators();
+        if ($replay === null) {
+            \Craft::$app->getDeprecator()->log(
+                __METHOD__ . ':replay',
+                'Pass a `flipbox\\saml\\sp\\validators\\Replay` to `flipbox\\saml\\sp\\validators\\Assertion` and call its `consume()` ' .
+                'once the whole Response is valid. Without one, each assertion is consumed as soon as it validates.'
+            );
+            $replay = $this->ownReplay = new Replay((string)$identityProvider->getEntityId());
+        }
+
+        $this->addValidators($replay);
     }
 
     /**
      * @throws \Exception
      */
-    private function addValidators()
+    private function addValidators(Replay $replay)
     {
         $this->validators = [
             new ConstraintValidator\NotBefore(),
@@ -90,6 +107,8 @@ class Assertion
         } elseif ($this->requireSignature) {
             throw new \Exception("Assertion must be signed");
         }
+
+        $this->validators[] = $replay;
     }
 
     /**
@@ -137,6 +156,8 @@ class Assertion
                 $result->addError($error);
             }
         }
+
+        $this->ownReplay?->consume($result);
 
         return $result;
     }

@@ -5,6 +5,7 @@ namespace flipbox\saml\sp\tests\unit\controllers;
 use Codeception\Scenario;
 use Codeception\Test\Unit;
 use craft\elements\User;
+use craft\services\Gc;
 use flipbox\keychain\KeyChain;
 use flipbox\saml\sp\controllers\LoginController;
 use flipbox\saml\sp\events\RelayState;
@@ -452,6 +453,75 @@ class LoginControllerTest extends Unit
         $this->controller()->actionIndex();
 
         $this->assertLoggedInAs($this->responses->getEmail());
+    }
+
+    public function testUnsolicitedResponseCannotBeReusedAfterLogout(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp));
+        $this->controller()->actionIndex();
+        \Craft::$app->getUser()->logout(false);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion already used');
+
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp));
+        $this->controller()->actionIndex();
+        $this->assertLoggedInAs($this->responses->getEmail());
+    }
+
+    public function testAssertionWithoutConditionsExpiryCannotBeReusedAfterGc(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $response = $this->responses->createSuccessfulResponse($idp, $sp);
+        $response->getAssertions()[0]->setNotOnOrAfter(null);
+        $this->postResponse($response);
+        $this->controller()->actionIndex();
+        \Craft::$app->getUser()->logout(false);
+
+        \Craft::$app->getGc()->trigger(Gc::EVENT_RUN);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion already used');
+    }
+
+    public function testAssertionWithoutAnyExpiryIsRejected(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $response = $this->responses->createSuccessfulResponse($idp, $sp);
+        $assertion = $response->getAssertions()[0];
+        $assertion->setNotOnOrAfter(null);
+        foreach ($assertion->getSubjectConfirmation() as $confirmation) {
+            $confirmation->getSubjectConfirmationData()->setNotOnOrAfter(null);
+        }
+        $this->postResponse($response);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion requires NotOnOrAfter');
+    }
+
+    public function testAssertionWithAConfirmationWithoutExpiryIsRejected(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $response = $this->responses->createSuccessfulResponse($idp, $sp);
+        $assertion = $response->getAssertions()[0];
+        $assertion->setNotOnOrAfter(null);
+        $confirmations = $assertion->getSubjectConfirmation();
+        $unbounded = clone $confirmations[0];
+        $unbounded->setSubjectConfirmationData(clone $confirmations[0]->getSubjectConfirmationData());
+        $unbounded->getSubjectConfirmationData()->setNotOnOrAfter(null);
+        $assertion->setSubjectConfirmation([$confirmations[0], $unbounded]);
+        $this->postResponse($response);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion requires NotOnOrAfter');
+    }
+
+    public function testEncryptedAssertionCannotBeReusedInAnotherSession(): void
+    {
+        [$idp, $sp] = $this->saveProviders();
+        $this->postResponse($this->responses->createSuccessfulResponse($idp, $sp, true));
+        $this->controller()->actionIndex();
+        \Craft::$app->getUser()->logout(false);
+        \Craft::$app->getSession()->regenerateID(true);
+
+        $this->assertRejected(\Exception::class, 'SAML assertion already used');
     }
 
     public function testUnsolicitedResponseIsRejectedWhenIdpInitiatedLoginIsDisabled(): void

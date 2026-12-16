@@ -1,5 +1,14 @@
 # Release Notes for SAML SP
 
+## Unreleased
+
+### Added
+- Assertion replay protection: each SAML assertion can only be used once, even after logout or in another browser. Used assertions are kept in a new `saml_sp_consumed_assertions` table until they expire, and Craft's garbage collection removes them after that. See [Settings](https://saml-sp.flipboxfactory.com/configure/settings.html#single-use-assertions).
+
+### Changed
+- Assertions must have an expiry: `NotOnOrAfter` on `Conditions`, or on every `SubjectConfirmationData`. Logins from an IdP that sends neither now fail with "SAML assertion requires NotOnOrAfter". Check your IdP's assertions before upgrading. See [Settings](https://saml-sp.flipboxfactory.com/configure/settings.html#single-use-assertions).
+- `flipbox\saml\sp\validators\Assertion` takes an optional `Replay`. `Response` shares one and consumes it once the whole Response is valid. Code that uses `Assertion` without one gets a deprecation warning, and each valid assertion is consumed as soon as it validates.
+
 ## 5.2.10 - 2026-11-20
 
 ### Fixed
