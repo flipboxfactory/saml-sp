@@ -107,6 +107,24 @@ Use exact host names, without a scheme or port. Subdomains aren't included autom
 
 
 
+## Attribute Mapping
+Each IdP's **Mapping** (on its "Configure" tab), or `responseAttributeMap` in `config/saml-sp.php` when the IdP has none, copies SAML attributes onto the Craft user at each login. A mapping may target:
+
+- a custom field in the user field layout, or
+- one of these user properties: `username`, `email`, `firstName`, `lastName`, `fullName`.
+
+Mappings to any other property, such as `admin`, `suspended`, `locked`, `id` or `newPassword`, are ignored and logged as a warning, so the IdP can't control them. To set something else on purpose, use a callable in `responseAttributeMap`:
+
+```php
+return [
+    'responseAttributeMap' => [
+        'siteId' => function(\craft\elements\User $user, array $attribute) {
+            $user->affiliatedSiteId = (int)($attribute['siteId'][0] ?? 0) ?: null;
+        },
+    ],
+];
+```
+
 ## Group Configuration/Group Assignment
 ### Group Attribute Name/Group Attribute Mapping
 Many IdPs will send groups as an attribute within the SAML Response. When configured, the plugin use that attribute to

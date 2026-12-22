@@ -37,6 +37,19 @@ class User extends Component
     public const EVENT_GET_CUSTOM_USER_CRITERIA = 'eventGetCustomUserCriteria';
 
     /**
+     * Native user properties an attribute mapping may set. Anything else that
+     * isn't a custom field in the user field layout (admin, suspended, id,
+     * newPassword...) is ignored, so the IdP can't control it.
+     */
+    public const MAPPABLE_USER_PROPERTIES = [
+        'username',
+        'email',
+        'firstName',
+        'lastName',
+        'fullName',
+    ];
+
+    /**
      * @var FieldLayout|null
      */
     private $fieldLayout;
@@ -359,6 +372,17 @@ class User extends Component
     private function setSimpleProperty(UserElement $user, $name, $value)
     {
         $field = $this->getFieldLayoutField($user, $name);
+
+        if (is_null($field) && !in_array($name, self::MAPPABLE_USER_PROPERTIES, true)) {
+            Saml::warning(
+                sprintf(
+                    'Ignoring attribute mapping to user property "%s". Only custom fields and %s can be mapped; use a callable in responseAttributeMap for anything else.',
+                    $name,
+                    implode(', ', self::MAPPABLE_USER_PROPERTIES)
+                )
+            );
+            return;
+        }
 
         Saml::info(
             sprintf(

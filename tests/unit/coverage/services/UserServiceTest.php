@@ -306,6 +306,63 @@ class UserServiceTest extends Unit
         $this->assertSame(['groups' => $this->responseFactory->getGroups()], $received);
     }
 
+    public function testProviderMappingCannotSetProtectedUserProperties(): void
+    {
+        $user = $this->savedUser('protected@example.com');
+        $originalId = $user->id;
+        $idp = $this->idp();
+        $idp->setMapping([
+            ['attributeName' => ClaimTypes::EMAIL_ADDRESS, 'craftProperty' => 'email'],
+            ['attributeName' => 'isAdmin', 'craftProperty' => 'admin'],
+            ['attributeName' => 'isSuspended', 'craftProperty' => 'suspended'],
+            ['attributeName' => 'pw', 'craftProperty' => 'newPassword'],
+            ['attributeName' => 'userId', 'craftProperty' => 'id'],
+        ]);
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+        $response->getAssertions()[0]->setAttributes([
+            ClaimTypes::EMAIL_ADDRESS => ['protected@example.com'],
+            'isAdmin' => ['1'],
+            'isSuspended' => ['1'],
+            'pw' => ['idp-chosen-password'],
+            'userId' => ['1'],
+        ]);
+
+        (new UserService())->sync($user, $response, $idp, $sp, $this->settings());
+
+        $this->assertSame($originalId, $user->id);
+        $reloaded = \Craft::$app->getUsers()->getUserById($originalId);
+        $this->assertFalse((bool)$reloaded->admin);
+        $this->assertFalse((bool)$reloaded->suspended);
+        $this->assertNull($user->newPassword);
+        $this->assertSame('protected@example.com', $reloaded->email);
+    }
+
+    public function testSettingsMapCannotSetAdmin(): void
+    {
+        $idp = $this->idp();
+        $idp->setMapping([]);
+        $sp = $this->sp();
+        $response = $this->signedResponse($idp, $sp);
+        $response->getAssertions()[0]->setAttributes([
+            ClaimTypes::EMAIL_ADDRESS => ['settings-admin@example.com'],
+            'isAdmin' => ['1'],
+        ]);
+        $settings = $this->settings([
+            'responseAttributeMap' => [
+                ClaimTypes::EMAIL_ADDRESS => 'email',
+                'isAdmin' => 'admin',
+            ],
+        ]);
+        $user = new UserElement(['username' => 'settings-admin@example.com']);
+
+        (new UserService())->sync($user, $response, $idp, $sp, $settings);
+
+        $reloaded = \Craft::$app->getUsers()->getUserById($user->id);
+        $this->assertFalse((bool)$reloaded->admin);
+        $this->assertSame('settings-admin@example.com', $reloaded->email);
+    }
+
     public function testAttributeMappedToCustomField(): void
     {
         $field = new PlainText(['name' => 'Department', 'handle' => 'department']);
