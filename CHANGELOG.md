@@ -1,5 +1,10 @@
 # Release Notes for SAML SP
 
+## Unreleased
+
+### Fixed
+- Saving an IdP provider now rejects an attribute mapping whose Craft User Property isn't offered in the list (a native property or a custom field in the user field layout), and names the unsupported values. A provider saved with a site that doesn't exist shows an error instead of stopping with debug output. Requires `flipboxfactory/saml-core` ^5.0.14 ([saml-sp#283](https://github.com/flipboxfactory/saml-sp/issues/283)).
+
 ## 5.3.1 - 2026-12-30
 
 ### Fixed
