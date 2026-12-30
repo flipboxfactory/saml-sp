@@ -165,6 +165,9 @@ class Settings extends AbstractSettings implements SettingsInterface
      *
      * Simple mapping works by matching the Response name in the array with the user's
      * property, and setting what is found in the Response's value to the user element.
+     * Simple mappings may only target a custom field or one of
+     * {@see \flipbox\saml\sp\services\login\User::MAPPABLE_USER_PROPERTIES}; anything
+     * else (admin, suspended, id...) is ignored. Use a callable to set other properties.
      *
      * Take the following example:
      * Here is my responseAttributeMap from the config/saml-sp.php
