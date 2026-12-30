@@ -1,6 +1,6 @@
 # Release Notes for SAML SP
 
-## Unreleased
+## 5.3.1 - 2026-12-30
 
 ### Fixed
 - Attribute mappings can no longer set protected user properties such as `admin`, `suspended`, `locked`, `id` or `newPassword`. A mapping, from an IdP's **Mapping** or from `responseAttributeMap`, may only target a custom field or `username`, `email`, `firstName`, `lastName` or `fullName`. Other mappings are ignored and logged as a warning. Sites that map to another native property on purpose should switch to a callable in `responseAttributeMap`. See [Settings](https://saml-sp.flipboxfactory.com/configure/settings.html#attribute-mapping) ([saml-sp#283](https://github.com/flipboxfactory/saml-sp/issues/283)).
