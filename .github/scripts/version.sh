@@ -32,7 +32,11 @@ TITLES_FILE="${RUNNER_TEMP:-/tmp}/release-titles.md"
 
 fail() { echo "::error::$*" >&2; exit 1; }
 
-latest_tag() { git tag --list '[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1; }
+# Newest stable X.Y.Z tag on this branch's history. Other lines' tags (e.g. craft/6.0's 6.0.0-beta.N) are
+# ignored, so a 5.x release isn't computed from a 6.0 prerelease.
+latest_tag() {
+    git tag --list '[0-9]*.[0-9]*.[0-9]*' --merged HEAD --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true
+}
 
 # git with a token for github.com (checkout runs with persist-credentials: false)
 git_auth() {
